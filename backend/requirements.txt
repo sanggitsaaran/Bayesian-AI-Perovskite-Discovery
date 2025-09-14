@@ -1,0 +1,40 @@
+# Perovskite Materials Prediction Backend Requirements
+
+# Core Python packages
+numpy>=1.21.0
+pandas>=1.3.0
+scikit-learn>=1.0.0
+
+# Machine Learning
+xgboost>=1.6.0
+joblib>=1.0.0
+
+# Materials Science
+pymatgen>=2022.7.25
+matminer>=0.7.8
+
+# Web Framework
+Flask>=2.0.0
+Flask-CORS>=3.0.10
+
+# Scientific Computing
+scipy>=1.7.0
+matplotlib>=3.5.0
+seaborn>=0.11.0
+
+# Feature Engineering and Interpretation
+lime>=0.2.0.1
+
+# Utilities
+#warnings
+#re
+#math
+#os
+#sys
+#datetime
+#logging
+#traceback
+
+# Optional: For enhanced features
+# jupyter>=1.0.0  # If you want to run the notebook
+# ipykernel>=6.0.0

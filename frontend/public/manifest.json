@@ -1,0 +1,10 @@
+{
+  "short_name": "Perovskite Predictor",
+  "name": "Perovskite Materials Prediction Platform",
+  "description": "Advanced Bayesian framework for perovskite property prediction",
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#1976d2",
+  "background_color": "#ffffff",
+  "orientation": "portrait-primary"
+}

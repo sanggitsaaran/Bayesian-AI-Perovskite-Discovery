@@ -1,0 +1,695 @@
+"""
+Prediction Service Module
+Handles prediction logic, model coordination, and analysis functions.
+"""
+
+import numpy as np
+import pandas as pd
+import os
+import base64
+import io
+import matplotlib
+matplotlib.use('Agg')  # Use non-interactive backend
+import matplotlib.pyplot as plt
+import seaborn as sns
+from lime import lime_tabular
+from models import PerovskiteMLModels
+from data_processing import PerovskiteDataProcessor
+
+
+def convert_to_json_serializable(obj):
+    """Convert numpy types and other non-serializable objects to JSON-serializable types."""
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, np.integer):
+        return int(obj)
+    elif isinstance(obj, np.floating):
+        return float(obj)
+    elif isinstance(obj, np.bool_):
+        return bool(obj)
+    elif isinstance(obj, dict):
+        return {key: convert_to_json_serializable(value) for key, value in obj.items()}
+    elif isinstance(obj, list):
+        return [convert_to_json_serializable(item) for item in obj]
+    else:
+        return obj
+
+
+class PerovskitePredictionService:
+    """
+    Service class for perovskite property predictions.
+    Coordinates between data processing and ML models.
+    """
+    
+    def __init__(self, data_path=None, model_path="perovskite_models.pkl"):
+        self.data_path = data_path
+        self.model_path = model_path
+        
+        # Initialize components
+        self.models = PerovskiteMLModels()
+        self.data_processor = PerovskiteDataProcessor()
+        
+        # Training state
+        self.is_trained = False
+        self.is_data_loaded = False
+        
+        # Try to load existing models
+        if os.path.exists(model_path):
+            self.load_models()
+    
+    def load_data(self, data_path=None):
+        """Load and preprocess data."""
+        if data_path:
+            self.data_path = data_path
+        
+        if not self.data_path:
+            raise ValueError("No data path provided")
+        
+        print("📂 Loading and preprocessing data...")
+        
+        # Process data
+        X, properties = self.data_processor.preprocess_pipeline(
+            self.data_path, 
+            self.models.struct_encoder
+        )
+        
+        self.is_data_loaded = True
+        return X, properties
+    
+    def train_models(self, data_path=None):
+        """Train all models from scratch."""
+        print("🚀 Starting model training...")
+        
+        # Load and preprocess data
+        X, properties = self.load_data(data_path)
+        
+        # Train auxiliary models first
+        self.models.train_auxiliary_models(X, properties)
+        
+        # Train final models with cross-validation
+        self.models.train_final_models(X, properties)
+        
+        # Save models
+        self.models.save_models(self.model_path)
+        
+        self.is_trained = True
+        print("✅ Model training completed and saved")
+        
+        return self.get_training_summary()
+    
+    def load_models(self, model_path=None):
+        """Load pre-trained models."""
+        if model_path:
+            self.model_path = model_path
+        
+        success = self.models.load_models(self.model_path)
+        if success:
+            self.is_trained = True
+            print("✅ Pre-trained models loaded successfully")
+        return success
+    
+    def predict_single(self, composition, crystal_system=None, space_group=None):
+        """Make predictions for a single composition."""
+        if not self.is_trained:
+            raise ValueError("Models not trained. Please train models first.")
+        
+        # Use default structure if not provided
+        if not crystal_system:
+            crystal_system = "cubic"
+        if not space_group:
+            space_group = "Pm-3m"
+        
+        try:
+            # Process composition
+            X_features = self.data_processor.process_single_composition(
+                composition, crystal_system, space_group, self.models.struct_encoder
+            )
+            
+            # Make predictions
+            predictions, uncertainties = self.models.predict_properties(X_features)
+            
+            # Format results
+            result = {
+                "composition": composition,
+                "crystal_system": crystal_system,
+                "space_group": space_group,
+                "predictions": {
+                    "band_gap": {
+                        "value": convert_to_json_serializable(predictions.get("Band Gap (eV)", 0)),
+                        "uncertainty": convert_to_json_serializable(uncertainties.get("Band Gap (eV)", 0)),
+                        "unit": "eV"
+                    },
+                    "formation_energy": {
+                        "value": convert_to_json_serializable(predictions.get("Formation Energy (eV/atom)", 0)),
+                        "uncertainty": convert_to_json_serializable(uncertainties.get("Formation Energy (eV/atom)", 0)),
+                        "unit": "eV/atom"
+                    },
+                    "magnetization": {
+                        "value": convert_to_json_serializable(predictions.get("Total Magnetization (bohr)", 0)),
+                        "uncertainty": convert_to_json_serializable(uncertainties.get("Total Magnetization (bohr)", 0)),
+                        "unit": "bohr"
+                    }
+                },
+                "stability": {
+                    "is_stable": convert_to_json_serializable(predictions.get("Formation Energy (eV/atom)", 0) < 0),
+                    "formation_energy": convert_to_json_serializable(predictions.get("Formation Energy (eV/atom)", 0))
+                }
+            }
+            
+            # Ensure the entire result is JSON serializable
+            result = convert_to_json_serializable(result)
+            
+            return result
+            
+        except Exception as e:
+            raise ValueError(f"Prediction failed: {str(e)}")
+    
+    def predict_batch(self, compositions):
+        """Make predictions for multiple compositions."""
+        if not self.is_trained:
+            raise ValueError("Models not trained. Please train models first.")
+        
+        results = []
+        
+        for comp_data in compositions:
+            if isinstance(comp_data, str):
+                # Simple composition string - use enhanced analysis
+                try:
+                    analysis_result = self.analyze_compound_detailed(comp_data)
+                    # Convert analysis result to batch format
+                    result = {
+                        "composition": analysis_result["composition"],
+                        "crystal_system": analysis_result["crystal_system"], 
+                        "space_group": analysis_result["space_group"],
+                        "predictions": analysis_result["predictions"],
+                        "stability": analysis_result["stability"]
+                    }
+                    results.append(result)
+                except Exception as e:
+                    # Fallback to old method if analysis fails
+                    composition = comp_data
+                    crystal_system = "cubic"
+                    space_group = "Pm-3m"
+                    result = self.predict_single(composition, crystal_system, space_group)
+                    results.append(result)
+            else:
+                # Dictionary with composition and structure
+                composition = comp_data.get("composition")
+                crystal_system = comp_data.get("crystal_system", "cubic")
+                space_group = comp_data.get("space_group", "Pm-3m")
+                
+                try:
+                    result = self.predict_single(composition, crystal_system, space_group)
+                    results.append(result)
+                except Exception as e:
+                    # Add error result
+                    results.append({
+                        "composition": composition,
+                        "error": str(e),
+                        "predictions": None
+                    })
+        
+        return results
+    
+    def analyze_compound_detailed(self, composition):
+        """Perform detailed analysis of a compound using pure ML predictions."""
+        if not self.is_trained:
+            raise ValueError("Models not trained. Please train models first.")
+        
+        print(f"🔍 Analyzing compound: {composition}")
+        
+        # Ensure data is loaded for structure lookup
+        if not self.is_data_loaded and self.data_path:
+            print("📂 Loading data for structure lookup...")
+            self.data_processor.load_data(self.data_path)
+            self.data_processor.clean_data()  # Apply the same filtering as during training
+            self.is_data_loaded = True
+        
+        # Normalize composition for lookup
+        normalized_composition = self._normalize_composition(composition)
+        print(f"🔧 Normalized composition: {composition} → {normalized_composition}")
+        
+        # Check if compound is in dataset for status only
+        is_in_dataset = False
+        training_structure = None
+        
+        if self.data_processor.original_data is not None:
+            # Try both normalized composition and original input
+            matching_data = None
+            for comp_to_try in [normalized_composition, composition]:
+                # Search both 'formula' and 'composition' columns
+                formula_match = self.data_processor.original_data[
+                    self.data_processor.original_data['formula'] == comp_to_try
+                ]
+                composition_match = self.data_processor.original_data[
+                    self.data_processor.original_data['composition'] == comp_to_try
+                ]
+                
+                if not formula_match.empty:
+                    matching_data = formula_match
+                    break
+                elif not composition_match.empty:
+                    matching_data = composition_match
+                    break
+            
+            is_in_dataset = matching_data is not None and not matching_data.empty
+            
+            # If compound exists in training data, use the structure from training data
+            if is_in_dataset:
+                # Get stable entries from training data (use processed data which has only stable entries)
+                if self.data_processor.data is not None:
+                    stable_data = None
+                    for comp_to_try in [normalized_composition, composition]:
+                        formula_stable = self.data_processor.data[
+                            self.data_processor.data['formula'] == comp_to_try
+                        ]
+                        composition_stable = self.data_processor.data[
+                            self.data_processor.data['composition'] == comp_to_try
+                        ]
+                        
+                        if not formula_stable.empty:
+                            stable_data = formula_stable
+                            break
+                        elif not composition_stable.empty:
+                            stable_data = composition_stable
+                            break
+                    
+                    if stable_data is not None and not stable_data.empty:
+                        # Use the structure from the training data (should be the stable one)
+                        first_entry = stable_data.iloc[0]
+                        training_structure = {
+                            "crystal_system": first_entry['crystal_system'],
+                            "space_group": first_entry['space_group']
+                        }
+                        print(f"Using training structure for {composition}: {training_structure['crystal_system']}/{training_structure['space_group']}")
+                    else:
+                        # Check if it exists in original data but was filtered out during preprocessing
+                        print(f"⚠️  {composition} found in original data but not in training data (likely unstable)")
+        
+        # Use training structure if available, otherwise default structure
+        if training_structure:
+            prediction_result = self.predict_single(
+                composition, 
+                training_structure["crystal_system"], 
+                training_structure["space_group"]
+            )
+        else:
+            # For new materials not in training data, use default structure
+            prediction_result = self.predict_single(composition)
+        
+        # Compile detailed analysis showing only ML predictions
+        analysis = {
+            "composition": composition,
+            "formula": composition,
+            "dataset_status": "found_in_dataset" if is_in_dataset else "not_in_dataset",
+            "band_gap": prediction_result["predictions"]["band_gap"]["value"],
+            "formation_energy_per_atom": prediction_result["predictions"]["formation_energy"]["value"],
+            "magnetization": prediction_result["predictions"]["magnetization"]["value"],
+            "crystal_system": prediction_result["crystal_system"],
+            "space_group": prediction_result["space_group"],
+            "stability": prediction_result["stability"],
+            "predictions": prediction_result["predictions"],
+            "source": "ML_Prediction"
+        }
+        
+        # Add LIME explanation for the main prediction (band gap)
+        try:
+            lime_explanation = self.generate_lime_explanation(
+                composition, 
+                prediction_result["crystal_system"],
+                prediction_result["space_group"],
+                "band_gap"
+            )
+            analysis["lime_explanation"] = lime_explanation
+        except Exception as e:
+            print(f"⚠️ Could not generate LIME explanation: {e}")
+            analysis["lime_explanation"] = None
+        
+        # Ensure JSON serializable
+        analysis = convert_to_json_serializable(analysis)
+        
+        return {
+            "status": "success",
+            "analysis": analysis
+        }
+    
+    def _normalize_composition(self, composition):
+        """Normalize composition string to match dataset format."""
+        try:
+            from pymatgen.core import Composition
+            
+            # Handle both "CaTiO3" and "Ca1 Ti1 O3" formats
+            composition = composition.strip()
+            
+            # Parse using pymatgen
+            comp = Composition(composition)
+            
+            # Convert to the compact format used in dataset 'formula' column
+            # This will convert "Ca1 Ti1 O3" to "CaTiO3"
+            return comp.formula.replace(" ", "")
+            
+        except Exception as e:
+            print(f"⚠️  Could not normalize composition {composition}: {e}")
+            return composition
+    
+    def screen_polymorphs(self, composition, structures=None):
+        """Screen for actual stable polymorphs from the dataset."""
+        if not self.is_trained:
+            raise ValueError("Models not trained. Please train models first.")
+        
+        if self.data_processor.original_data is None:
+            raise ValueError("Original dataset not available for polymorph screening.")
+        
+        # Find all entries for this composition in the original dataset
+        dataset = self.data_processor.original_data
+        composition_matches = dataset[dataset['formula'] == composition].copy()
+        
+        if len(composition_matches) == 0:
+            return {
+                "composition": composition,
+                "total_structures_found": 0,
+                "stable_structures_found": 0,
+                "results": [],
+                "most_stable": None,
+                "message": f"No entries found for composition {composition} in dataset"
+            }
+        
+        # Filter to only stable entries (this is what was used for training)
+        stable_entries = composition_matches[composition_matches['stable'] == True].copy()
+        
+        results = []
+        
+        for _, entry in stable_entries.iterrows():
+            try:
+                # Get the actual properties from the dataset
+                crystal_system = entry['crystal_system']
+                space_group = entry['space_group']
+                
+                # Create result structure with actual dataset values
+                result = {
+                    "composition": composition,
+                    "crystal_system": crystal_system,
+                    "space_group": space_group,
+                    "mp_id": entry['mp_id'],
+                    "predictions": {
+                        "formation_energy": {
+                            "value": float(entry['formation_energy (eV/atom)']),
+                            "unit": "eV/atom",
+                            "confidence": 1.0  # This is actual data, not predicted
+                        },
+                        "band_gap": {
+                            "value": float(entry['band_gap (eV)']),
+                            "unit": "eV",
+                            "confidence": 1.0
+                        }
+                    },
+                    "stability": {
+                        "is_stable": True,  # All entries here are stable from dataset
+                        "formation_energy": float(entry['formation_energy (eV/atom)']),
+                        "energy_above_hull": float(entry['energy_above_hull (eV/atom)'])
+                    },
+                    "structural_properties": {
+                        "density": float(entry['density (g/cc)']),
+                        "volume": float(entry['volume (cubic-angstrom)']),
+                        "lattice_parameters": {
+                            "a": float(entry['a_edge (angstrom)']),
+                            "b": float(entry['b_edge (angstrom)']),
+                            "c": float(entry['c_edge (angstrom)']),
+                            "alpha": float(entry['alpha_ang (deg)']),
+                            "beta": float(entry['beta_ang (deg)']),
+                            "gamma": float(entry['gamma_ang (deg)'])
+                        }
+                    },
+                    "source": "dataset",  # Mark as actual data, not prediction
+                    "stability_score": -float(entry['formation_energy (eV/atom)'])  # For sorting
+                }
+                
+                results.append(result)
+                
+            except Exception as e:
+                print(f"⚠️ Error processing entry {entry.get('mp_id', 'unknown')}: {e}")
+                continue
+        
+        # Sort by stability (more negative formation energy = more stable)
+        results.sort(key=lambda x: x["stability_score"], reverse=True)
+        
+        screening_result = {
+            "composition": composition,
+            "total_structures_found": len(composition_matches),
+            "stable_structures_found": len(results),
+            "unstable_structures_found": len(composition_matches) - len(results),
+            "results": results,  # Only stable structures
+            "most_stable": results[0] if results else None,
+            "source": "Materials Project dataset",
+            "note": "Only stable polymorphs are shown (as used in model training)"
+        }
+        
+        # Ensure JSON serializable
+        screening_result = convert_to_json_serializable(screening_result)
+        
+        return screening_result
+    
+    def get_training_summary(self):
+        """Get summary of model training results."""
+        if not self.is_trained:
+            return {"status": "Not trained"}
+        
+        model_info = self.models.get_model_info()
+        data_info = self.data_processor.get_data_info()
+        
+        return {
+            "training_status": "Completed",
+            "model_info": model_info,
+            "data_info": data_info,
+            "model_path": self.model_path
+        }
+    
+    def get_status(self):
+        """Get current service status with detailed training data information."""
+        # Get data processor info
+        data_info = self.data_processor.get_data_info()
+        
+        status = {
+            "is_trained": self.is_trained,
+            "is_data_loaded": self.is_data_loaded,
+            "model_path": self.model_path,
+            "data_path": self.data_path,
+            "available_methods": [
+                "predict_single",
+                "predict_batch", 
+                "analyze_compound_detailed",
+                "screen_polymorphs",
+                "train_models"
+            ],
+            "training_data": {
+                "status": "loaded" if self.is_data_loaded else "not_loaded",
+                "samples": data_info.get("total_samples", "N/A"),
+                "features": data_info.get("feature_count", "N/A"),
+                "properties": 3,  # band_gap, formation_energy, magnetization
+                "site_types": len(data_info.get("site_elements", {}).keys()) if "site_elements" in data_info else "N/A"
+            }
+        }
+        
+        return status
+    
+    def get_available_elements(self):
+        """Get available elements for each site."""
+        if not self.is_data_loaded:
+            return {
+                "a_site": [],
+                "b_site": [],
+                "x_site": []
+            }
+        
+        # Get unique elements from the dataset
+        df = None
+        if hasattr(self.data_processor, 'cleaned_data') and self.data_processor.cleaned_data is not None:
+            df = self.data_processor.cleaned_data
+        elif hasattr(self.data_processor, 'data') and self.data_processor.data is not None:
+            df = self.data_processor.data
+        
+        if df is not None:
+            a_elements = set()
+            b_elements = set()
+            x_elements = set()
+            
+            # Look for formula or composition column
+            formula_col = None
+            for col in ['formula', 'composition', 'comp']:
+                if col in df.columns:
+                    formula_col = col
+                    break
+            
+            if formula_col:
+                # Parse compositions to extract elements
+                for formula in df[formula_col].unique():
+                    try:
+                        # Parse composition like "CaTiO3" or "Ca1 Ti1 O3"
+                        if ' ' in formula:
+                            # Format like "Ca1 Ti1 O3"
+                            parts = formula.split()
+                            if len(parts) == 3:
+                                a_elem = ''.join([c for c in parts[0] if c.isalpha()])
+                                b_elem = ''.join([c for c in parts[1] if c.isalpha()])
+                                x_elem = ''.join([c for c in parts[2] if c.isalpha()])
+                                a_elements.add(a_elem)
+                                b_elements.add(b_elem)
+                                x_elements.add(x_elem)
+                        else:
+                            # Format like "CaTiO3" - use pymatgen
+                            from pymatgen.core import Composition
+                            comp = Composition(formula)
+                            elements = list(comp.element_composition.keys())
+                            if len(elements) >= 3:
+                                a_elements.add(str(elements[0]))
+                                b_elements.add(str(elements[1]))
+                                x_elements.add(str(elements[2]))
+                    except Exception as e:
+                        continue
+                
+                return {
+                    "a_site": sorted(list(a_elements)),
+                    "b_site": sorted(list(b_elements)),
+                    "x_site": sorted(list(x_elements))
+                }
+        
+        # Fallback to default elements if nothing found
+        return {
+            "a_site": ["Ca", "Sr", "Ba", "Pb", "La", "Ce", "Pr", "Nd"],
+            "b_site": ["Ti", "Zr", "Sn", "Ge", "Hf", "Pb", "Si", "Ce"],
+            "x_site": ["O", "F", "Cl", "Br", "I", "S", "Se", "N"]
+        }
+    
+    def health_check(self):
+        """Perform health check of the service."""
+        status = {
+            "service_status": "healthy",
+            "models_loaded": self.is_trained,
+            "data_loaded": self.is_data_loaded,
+            "data_path_exists": bool(self.data_path and os.path.exists(self.data_path)),
+            "issues": [],
+            "warnings": []
+        }
+        
+        # Check for critical issues that would make service unhealthy
+        critical_issues = []
+        
+        # Check for non-critical warnings
+        if not self.is_trained:
+            status["warnings"].append("Models not trained or loaded - use /api/train to train models")
+        
+        if not self.data_path:
+            critical_issues.append("Data path not configured")
+        elif not os.path.exists(self.data_path):
+            critical_issues.append(f"Data file not found at {self.data_path}")
+        
+        # Only mark as unhealthy for critical issues
+        if critical_issues:
+            status["service_status"] = "unhealthy"
+            status["issues"] = critical_issues
+        elif status["warnings"]:
+            status["service_status"] = "ready"  # Ready but needs training
+        
+        return status
+    
+    def generate_lime_explanation(self, composition, crystal_system=None, space_group=None, property_name="band_gap"):
+        """Generate LIME explanation for a prediction."""
+        if not self.is_trained:
+            raise ValueError("Models not trained. Please train models first.")
+        
+        # Get features for the composition
+        features = self.data_processor.process_single_composition(
+            composition, crystal_system, space_group, self.models.struct_encoder
+        )
+        X_train = self.data_processor.X_features
+        
+        if X_train is None or len(X_train) == 0:
+            raise ValueError("Training data not available for LIME explanation")
+        
+        # Create LIME explainer
+        explainer = lime_tabular.LimeTabularExplainer(
+            X_train.values,
+            feature_names=[f"feature_{i}" for i in range(X_train.shape[1])],
+            class_names=[property_name],
+            mode='regression',
+            discretize_continuous=True
+        )
+        
+        # Define prediction function for the specific property
+        def predict_fn(x):
+            predictions = []
+            for sample in x:
+                sample_df = pd.DataFrame([sample], columns=X_train.columns)
+                if property_name == "band_gap":
+                    pred = self.models.bayesian_model.predict(sample_df)[0]
+                elif property_name == "formation_energy":
+                    pred = self.models.predict_formation_energy(sample_df)[0]
+                elif property_name == "magnetization":
+                    pred = self.models.predict_magnetization(sample_df)[0]
+                else:
+                    pred = self.models.bayesian_model.predict(sample_df)[0]
+                predictions.append(pred)
+            return np.array(predictions)
+        
+        # Generate explanation
+        explanation = explainer.explain_instance(
+            features.values[0], 
+            predict_fn, 
+            num_features=10,
+            num_samples=1000
+        )
+        
+        # Create visualization
+        fig, ax = plt.subplots(figsize=(10, 6))
+        
+        # Get feature importance
+        feature_importance = explanation.as_list()
+        features_names = [f[0] for f in feature_importance]
+        importance_values = [f[1] for f in feature_importance]
+        
+        # Create horizontal bar plot
+        colors = ['red' if x < 0 else 'blue' for x in importance_values]
+        bars = ax.barh(range(len(features_names)), importance_values, color=colors, alpha=0.7)
+        
+        ax.set_yticks(range(len(features_names)))
+        ax.set_yticklabels(features_names, fontsize=8)
+        ax.set_xlabel('Feature Importance')
+        ax.set_title(f'LIME Explanation for {composition} - {property_name}')
+        ax.grid(True, alpha=0.3)
+        
+        # Add value labels on bars
+        for i, (bar, value) in enumerate(zip(bars, importance_values)):
+            if value >= 0:
+                ax.text(value + 0.01, i, f'{value:.3f}', va='center', fontsize=8)
+            else:
+                ax.text(value - 0.01, i, f'{value:.3f}', va='center', ha='right', fontsize=8)
+        
+        plt.tight_layout()
+        
+        # Convert plot to base64 string
+        buffer = io.BytesIO()
+        plt.savefig(buffer, format='png', dpi=300, bbox_inches='tight')
+        buffer.seek(0)
+        plot_data = base64.b64encode(buffer.getvalue()).decode()
+        plt.close()
+        
+        # Return explanation data
+        explanation_data = {
+            "composition": composition,
+            "property": property_name,
+            "prediction_value": float(predict_fn(features.values)[0]),
+            "feature_importance": [
+                {
+                    "feature": name,
+                    "importance": float(value),
+                    "impact": "positive" if value > 0 else "negative"
+                }
+                for name, value in feature_importance
+            ],
+            "plot_image": f"data:image/png;base64,{plot_data}",
+            "explanation_text": f"LIME explanation for {property_name} prediction of {composition}. "
+                               f"Blue bars show features that increase the predicted value, "
+                               f"red bars show features that decrease it."
+        }
+        
+        return convert_to_json_serializable(explanation_data)
