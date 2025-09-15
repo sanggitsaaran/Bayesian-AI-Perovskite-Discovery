@@ -29,42 +29,17 @@
 
 ### 🔬 **Material Analysis**
 - **Property Prediction**: Band gap, formation energy, magnetization
-- **LIME Explanations**: Feature importance analysis for all properties
-- **Expert AI Analysis**: LLM-powered scientific interpretation using GROQ
+- **Background LIME Analysis**: Feature importance analysis saved locally (non-blocking)
+- **Expert AI Analysis**: Advanced LLM-powered scientific interpretation using GROQ API
 - **Polymorph Screening**: Multiple crystal structure analysis
 - **Uncertainty Quantification**: Confidence intervals for all predictions
+- **Intelligent Reasoning**: Chemical bonding analysis, electronic structure interpretation
+- **Dataset Contextualization**: Percentile rankings and benchmark comparisons
 
 ### 💻 **Modern Interface**
 - **React Frontend**: Professional Material-UI components
 - **Real-time Analysis**: Live prediction with instant feedback
-- **Interactive Visualizations**: Charts, tables, and LIME plots
-- **Responsive Design**: Works on desktop, tablet, and mobile
-
-### 🚀 **Production Ready**
-- **REST API**: Comprehensive Flask backend
-- **Model Persistence**: Smart loading/saving to avoid retraining
-- **Error Handling**: Robust error management and logging
-- **Scalable Architecture**: Modular design for easy extension
-
-## 🚀 Features
-
-### 🧠 **Advanced Machine Learning**
-- **Bayesian Ridge Regression** with uncertainty quantification
-- **Ensemble Methods**: Random Forest + XGBoost for feature augmentation
-- **Cross-Validation**: Optimized 3-fold CV for faster training
-- **Feature Engineering**: Magpie, MatScholar, MEGNet compositional + structural features
-
-### 🔬 **Material Analysis**
-- **Property Prediction**: Band gap, formation energy, magnetization
-- **LIME Explanations**: Feature importance analysis for all properties
-- **Expert AI Analysis**: LLM-powered scientific interpretation using GROQ
-- **Polymorph Screening**: Multiple crystal structure analysis
-- **Uncertainty Quantification**: Confidence intervals for all predictions
-
-### 💻 **Modern Interface**
-- **React Frontend**: Professional Material-UI components
-- **Real-time Analysis**: Live prediction with instant feedback
-- **Interactive Visualizations**: Charts, tables, and LIME plots
+- **Interactive Visualizations**: Charts, tables, and expert insights
 - **Responsive Design**: Works on desktop, tablet, and mobile
 
 ### 🚀 **Production Ready**
@@ -186,17 +161,14 @@ cd frontend && npm start         # Terminal 2
 📍 Prediction Tab → Enter "Ca1 Ti1 O3" → Predict Properties
 ```
 
-#### **Batch Prediction** 
-```
-📍 Batch Mode → Multiple compositions (one per line) → Predict Batch
-```
+*Note: Batch prediction mode has been removed for simplified interface*
 
 ### 🔬 **Advanced Analysis**
 
 #### **Detailed Analysis**
-- **Property Predictions** with uncertainty
-- **LIME Feature Importance** for all properties
-- **Expert AI Analysis** with scientific interpretation
+- **Property Predictions** with uncertainty quantification
+- **Background LIME Analysis** automatically saved to backend/results/lime_analysis/
+- **Expert AI Analysis** with GROQ-powered scientific interpretation
 
 #### **Expert Analysis Features**
 - 🧬 **Chemical Reasoning**: Electronic configurations, bonding analysis
@@ -219,7 +191,6 @@ cd frontend && npm start         # Terminal 2
 | `GET` | `/api/health` | Health check |
 | `GET` | `/api/status` | System status |
 | `POST` | `/api/predict` | Single composition prediction |
-| `POST` | `/api/predict/batch` | Batch predictions |
 | `POST` | `/api/analyze` | Detailed analysis with LIME |
 | `POST` | `/api/expert-analysis` | Expert AI analysis |
 | `POST` | `/api/screen` | Polymorph screening |
@@ -345,17 +316,22 @@ REACT_APP_API_URL=http://your-backend-url:5000
    - Check Node.js version (16+ required)
    - Clear npm cache: `npm cache clean --force`
 
-6. **PredictionInterface component not found:**
-   - Check that `frontend/src/components/PredictionInterface.js` exists
-   - Verify imports in `App.js` are correct
-   - Restart frontend development server
+6. **LIME analysis not visible:**
+   - LIME analysis now runs in background and saves to backend/results/lime_analysis/
+   - Check backend console for LIME generation progress
+   - Files are saved automatically after each prediction
 
-7. **JSON serialization errors (500 Internal Server Error):**
+7. **Expert analysis fails:**
+   - Ensure GROQ_API_KEY environment variable is set
+   - Check internet connectivity for GROQ API access
+   - Verify API key is valid and has sufficient credits
+
+8. **JSON serialization errors (500 Internal Server Error):**
    - This issue has been fixed with custom numpy type handling
    - If errors persist, check server logs for specific error details
    - Restart backend server to ensure changes are loaded
 
-8. **Training timeout errors:**
+9. **Training timeout errors:**
    - Training timeout extended to 15 minutes
    - Use optimized 3-fold cross-validation for faster training
    - Monitor backend console for training progress
