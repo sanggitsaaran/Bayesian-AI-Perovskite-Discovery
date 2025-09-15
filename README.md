@@ -1,16 +1,96 @@
-# Perovskite Materials Prediction Platform
+# 🧪 Data-Driven Material Modelling (DDMM)
 
-A professional full-stack application for predicting perovskite material properties using advanced Bayesian machine learning models.
+<div align="center">
+
+![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![React](https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![Flask](https://img.shields.io/badge/Flask-000000?style=for-the-badge&logo=flask&logoColor=white)
+![Material UI](https://img.shields.io/badge/Material--UI-0081CB?style=for-the-badge&logo=material-ui&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)
+
+**Advanced Perovskite Materials Prediction Platform using Bayesian Machine Learning**
+
+*Predicting material properties with uncertainty quantification and expert AI analysis*
+
+[🚀 Quick Start](#-installation--setup) • [📖 Documentation](#-usage) • [🔬 Features](#-features) • [🤖 API](#-api-endpoints)
+
+</div>
+
+---
+
+## 🌟 Features
+
+### 🧠 **Advanced Machine Learning**
+- **Bayesian Ridge Regression** with uncertainty quantification
+- **Ensemble Methods**: Random Forest + XGBoost for feature augmentation
+- **Cross-Validation**: Optimized 3-fold CV for faster training
+- **Feature Engineering**: Magpie, MatScholar, MEGNet compositional + structural features
+
+### 🔬 **Material Analysis**
+- **Property Prediction**: Band gap, formation energy, magnetization
+- **LIME Explanations**: Feature importance analysis for all properties
+- **Expert AI Analysis**: LLM-powered scientific interpretation using GROQ
+- **Polymorph Screening**: Multiple crystal structure analysis
+- **Uncertainty Quantification**: Confidence intervals for all predictions
+
+### 💻 **Modern Interface**
+- **React Frontend**: Professional Material-UI components
+- **Real-time Analysis**: Live prediction with instant feedback
+- **Interactive Visualizations**: Charts, tables, and LIME plots
+- **Responsive Design**: Works on desktop, tablet, and mobile
+
+### 🚀 **Production Ready**
+- **REST API**: Comprehensive Flask backend
+- **Model Persistence**: Smart loading/saving to avoid retraining
+- **Error Handling**: Robust error management and logging
+- **Scalable Architecture**: Modular design for easy extension
 
 ## 🚀 Features
 
-- **Advanced ML Models**: Bayesian Ridge regression with feature augmentation using Random Forest and XGBoost
-- **Property Prediction**: Band gap, formation energy, and magnetization prediction with uncertainty quantification
-- **Comprehensive Analysis**: Detailed compound analysis and polymorph screening
-- **Professional UI**: Modern React frontend with Material-UI components
-- **REST API**: Full-featured Flask backend with comprehensive endpoints
-- **Model Persistence**: Smart model loading/saving to avoid retraining
-- **Data Visualization**: Interactive charts and graphs for results analysis
+### 🧠 **Advanced Machine Learning**
+- **Bayesian Ridge Regression** with uncertainty quantification
+- **Ensemble Methods**: Random Forest + XGBoost for feature augmentation
+- **Cross-Validation**: Optimized 3-fold CV for faster training
+- **Feature Engineering**: Magpie, MatScholar, MEGNet compositional + structural features
+
+### 🔬 **Material Analysis**
+- **Property Prediction**: Band gap, formation energy, magnetization
+- **LIME Explanations**: Feature importance analysis for all properties
+- **Expert AI Analysis**: LLM-powered scientific interpretation using GROQ
+- **Polymorph Screening**: Multiple crystal structure analysis
+- **Uncertainty Quantification**: Confidence intervals for all predictions
+
+### 💻 **Modern Interface**
+- **React Frontend**: Professional Material-UI components
+- **Real-time Analysis**: Live prediction with instant feedback
+- **Interactive Visualizations**: Charts, tables, and LIME plots
+- **Responsive Design**: Works on desktop, tablet, and mobile
+
+### 🚀 **Production Ready**
+- **REST API**: Comprehensive Flask backend
+- **Model Persistence**: Smart loading/saving to avoid retraining
+- **Error Handling**: Robust error management and logging
+- **Scalable Architecture**: Modular design for easy extension
+
+## 🏗️ **System Architecture**
+
+```mermaid
+graph TB
+    A[React Frontend] --> B[Flask API]
+    B --> C[Prediction Service]
+    C --> D[ML Models]
+    C --> E[Data Processor]
+    C --> F[Expert Analyzer]
+    F --> G[GROQ LLM]
+    D --> H[Bayesian Ridge]
+    D --> I[Random Forest]
+    D --> J[XGBoost]
+    E --> K[Feature Extractors]
+    K --> L[Magpie]
+    K --> M[MatScholar]
+    K --> N[MEGNet]
+```
 
 ## 📁 Project Structure
 
@@ -38,119 +118,120 @@ NEW/
 
 ## 🛠️ Installation & Setup
 
-### Prerequisites
+### 📋 **Prerequisites**
 
-- Python 3.8 or higher
-- Node.js 16 or higher
-- npm or yarn package manager
+- ![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=flat&logo=python&logoColor=white) Python 3.8 or higher
+- ![Node.js](https://img.shields.io/badge/Node.js-16+-339933?style=flat&logo=node.js&logoColor=white) Node.js 16 or higher
+- ![npm](https://img.shields.io/badge/npm-latest-CB3837?style=flat&logo=npm&logoColor=white) npm or yarn package manager
 
-### Backend Setup
+### ⚙️ **Backend Setup**
 
-1. **Navigate to the backend directory:**
-   ```bash
-   cd backend
-   ```
+```bash
+# 1. Navigate to backend directory
+cd backend
 
-2. **Create a virtual environment (recommended):**
-   ```bash
-   python -m venv venv
-   
-   # On Windows:
-   venv\Scripts\activate
-   
-   # On macOS/Linux:
-   source venv/bin/activate
-   ```
+# 2. Create virtual environment (recommended)
+python -m venv venv
 
-3. **Install Python dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+# Windows:
+venv\Scripts\activate
 
-4. **Verify dataset is present:**
-   ```bash
-   # Check that abc3_data.csv exists in the backend directory
-   dir abc3_data.csv  # Windows
-   ls abc3_data.csv   # macOS/Linux
-   ```
+# macOS/Linux:
+source venv/bin/activate
 
-5. **Start the backend server:**
-   ```bash
-   python main.py
-   ```
-   
-   The backend will start on `http://localhost:5000`
+# 3. Install dependencies
+pip install -r requirements.txt
 
-### Frontend Setup
+# 4. Start the server
+python main.py
+```
 
-1. **Open a new terminal and navigate to the frontend directory:**
-   ```bash
-   cd frontend
-   ```
+**Backend will start on** `http://localhost:5000` 🚀
 
-2. **Install Node.js dependencies:**
-   ```bash
-   npm install
-   ```
+### 🎨 **Frontend Setup**
 
-3. **Start the development server:**
-   ```bash
-   npm start
-   ```
-   
-   The frontend will start on `http://localhost:3000`
+```bash
+# 1. Open new terminal, navigate to frontend
+cd frontend
+
+# 2. Install dependencies
+npm install
+
+# 3. Start development server
+npm start
+```
+
+**Frontend will start on** `http://localhost:3000` 🎨
+
+### 🔧 **Quick Start Commands**
+
+```bash
+# Full system startup (run each in separate terminals)
+cd backend && python main.py     # Terminal 1
+cd frontend && npm start         # Terminal 2
+```
 
 ## 🎯 Usage
 
-### 1. Initial Setup
+### 🏁 **Initial Setup**
 
-1. Open your browser and navigate to `http://localhost:3000`
-2. Go to the **Training** tab
-3. Click **"Train Models"** to train the machine learning models (this takes 10-15 minutes)
-4. Wait for training to complete successfully
+1. **Open browser** → `http://localhost:3000`
+2. **Training Tab** → Click **"Train Models"** (10-15 minutes)
+3. **Wait for completion** ✅
 
-### 2. Making Predictions
+### 🔮 **Making Predictions**
 
-**Single Prediction:**
-1. Go to the **Prediction** tab
-2. Enter a composition (e.g., "Ca1 Ti1 O3")
-3. Optionally specify crystal system and space group
-4. Click **"Predict Properties"**
+#### **Single Prediction**
+```
+📍 Prediction Tab → Enter "Ca1 Ti1 O3" → Predict Properties
+```
 
-**Batch Prediction:**
-1. Switch to **"Batch Prediction"** mode
-2. Enter multiple compositions (one per line)
-3. Click **"Predict Batch"**
+#### **Batch Prediction** 
+```
+📍 Batch Mode → Multiple compositions (one per line) → Predict Batch
+```
 
-### 3. Detailed Analysis
+### 🔬 **Advanced Analysis**
 
-1. Go to the **Analysis** tab
-2. Enter a composition
-3. Click **"Detailed Analysis"** for comprehensive property analysis
-4. Click **"Polymorph Screening"** to test multiple crystal structures
+#### **Detailed Analysis**
+- **Property Predictions** with uncertainty
+- **LIME Feature Importance** for all properties
+- **Expert AI Analysis** with scientific interpretation
 
-### 4. System Monitoring
+#### **Expert Analysis Features**
+- 🧬 **Chemical Reasoning**: Electronic configurations, bonding analysis
+- 📊 **Dataset Comparison**: Percentile rankings, benchmark comparisons
+- 🎯 **Application Potential**: Specific use cases, performance expectations
+- ⚛️ **Property Interpretation**: First-principles explanations
+- ⚗️ **Synthesis Assessment**: Methods, challenges, stability
 
-- Use the **System Status** tab to monitor system health
-- Check model training status and API connectivity
-- View detailed system information and troubleshooting tips
+### 📈 **System Monitoring**
+- **System Status Tab** → Monitor health, training status, API connectivity
 
-## 🔧 API Endpoints
+## 🤖 API Endpoints
 
-The backend provides the following REST API endpoints:
+<details>
+<summary><b>📡 Complete API Reference</b></summary>
 
-- `GET /` - API information
-- `GET /api/health` - Health check
-- `GET /api/status` - System status
-- `POST /api/predict` - Single composition prediction
-- `POST /api/predict/batch` - Batch predictions
-- `POST /api/analyze` - Detailed compound analysis
-- `POST /api/screen` - Polymorph screening
-- `POST /api/train` - Train models
-- `GET /api/elements` - Available elements
-- `GET /api/dataset-info` - Dataset information
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/` | API information |
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/status` | System status |
+| `POST` | `/api/predict` | Single composition prediction |
+| `POST` | `/api/predict/batch` | Batch predictions |
+| `POST` | `/api/analyze` | Detailed analysis with LIME |
+| `POST` | `/api/expert-analysis` | Expert AI analysis |
+| `POST` | `/api/screen` | Polymorph screening |
+| `POST` | `/api/explain` | LIME explanation |
+| `POST` | `/api/train` | Train models |
+| `GET` | `/api/elements` | Available elements |
+| `GET` | `/api/results/<filename>` | Serve result files |
+| `GET` | `/api/results/list` | List result files |
 
-### Example API Usage
+</details>
+
+### 💡 **Example API Usage**
 
 ```bash
 # Single prediction
@@ -158,10 +239,10 @@ curl -X POST http://localhost:5000/api/predict \
   -H "Content-Type: application/json" \
   -d '{"composition": "Ca1 Ti1 O3"}'
 
-# Batch prediction
-curl -X POST http://localhost:5000/api/predict/batch \
+# Expert analysis
+curl -X POST http://localhost:5000/api/expert-analysis \
   -H "Content-Type: application/json" \
-  -d '{"compositions": ["Ca1 Ti1 O3", "Sr1 Ti1 O3"]}'
+  -d '{"composition": "Ca1 Ti1 O3"}'
 
 # Health check
 curl http://localhost:5000/api/health

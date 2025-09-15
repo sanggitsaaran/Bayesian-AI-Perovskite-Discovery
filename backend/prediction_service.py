@@ -8,6 +8,7 @@ import pandas as pd
 import os
 import base64
 import io
+import threading
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
@@ -15,6 +16,7 @@ import seaborn as sns
 from lime import lime_tabular
 from models import PerovskiteMLModels
 from data_processing import PerovskiteDataProcessor
+from expert_analyzer import PerovskiteExpertAnalyzer
 
 
 def convert_to_json_serializable(obj):
@@ -48,6 +50,7 @@ class PerovskitePredictionService:
         # Initialize components
         self.models = PerovskiteMLModels()
         self.data_processor = PerovskiteDataProcessor()
+        self.expert_analyzer = None  # Will be initialized after training
         
         # Training state
         self.is_trained = False
@@ -74,6 +77,11 @@ class PerovskitePredictionService:
         )
         
         self.is_data_loaded = True
+        
+        # Try to initialize expert analyzer if models are trained
+        if self.is_trained:
+            self._initialize_expert_analyzer()
+            
         return X, properties
     
     def train_models(self, data_path=None):
@@ -93,6 +101,10 @@ class PerovskitePredictionService:
         self.models.save_models(self.model_path)
         
         self.is_trained = True
+        
+        # Initialize expert analyzer after training
+        self._initialize_expert_analyzer()
+        
         print("✅ Model training completed and saved")
         
         return self.get_training_summary()
@@ -105,8 +117,77 @@ class PerovskitePredictionService:
         success = self.models.load_models(self.model_path)
         if success:
             self.is_trained = True
+            # Initialize expert analyzer after loading models
+            self._initialize_expert_analyzer()
             print("✅ Pre-trained models loaded successfully")
         return success
+    
+    def _initialize_expert_analyzer(self):
+        """Initialize the expert analyzer with the trained models and data."""
+        try:
+            print("🔧 Attempting to initialize expert analyzer...")
+            
+            # Check if API key is available
+            api_key = os.getenv('GROQ_API_KEY')
+            if api_key:
+                print(f"✅ GROQ_API_KEY found (length: {len(api_key)})")
+            else:
+                print("❌ GROQ_API_KEY not found in environment")
+                self.expert_analyzer = None
+                return
+            
+            # Check if we have the necessary data
+            if not self.is_data_loaded:
+                print("❌ Data not loaded yet, cannot initialize expert analyzer")
+                self.expert_analyzer = None
+                return
+                
+            if not hasattr(self.data_processor, 'processed_data') or self.data_processor.processed_data is None:
+                print("❌ Processed data not available, loading original data...")
+                # Try to get original data directly
+                if hasattr(self.data_processor, 'original_data') and self.data_processor.original_data is not None:
+                    dataset = self.data_processor.original_data
+                else:
+                    print("❌ No data available for expert analyzer")
+                    self.expert_analyzer = None
+                    return
+            else:
+                dataset = self.data_processor.processed_data
+            
+            # Create a mock predictor object for the expert analyzer
+            class MockPredictor:
+                def __init__(self, data, prediction_service):
+                    self.original_data = data
+                    self.prediction_service = prediction_service
+                
+                def _parse_composition(self, composition):
+                    return self.prediction_service.data_processor.parse_composition(composition)
+                
+                def _predict_single_entry(self, entry_df):
+                    # Use the main prediction service
+                    row = entry_df.iloc[0]
+                    predictions, uncertainties = self.prediction_service.models.predict_properties(
+                        self.prediction_service.data_processor.process_single_composition(
+                            row['composition'], 
+                            row.get('crystal_system', 'cubic'),
+                            row.get('space_group', 'Pm-3m'),
+                            self.prediction_service.models.struct_encoder
+                        )
+                    )
+                    return predictions, uncertainties
+            
+            mock_predictor = MockPredictor(dataset, self)
+            self.expert_analyzer = PerovskiteExpertAnalyzer(
+                trained_predictor=mock_predictor,
+                groq_api_key=api_key  # Pass the API key explicitly
+            )
+            print("✅ Expert analyzer initialized successfully")
+            
+        except Exception as e:
+            print(f"⚠️ Warning: Could not initialize expert analyzer: {e}")
+            import traceback
+            traceback.print_exc()
+            self.expert_analyzer = None
     
     def predict_single(self, composition, crystal_system=None, space_group=None):
         """Make predictions for a single composition."""
@@ -312,18 +393,12 @@ class PerovskitePredictionService:
             "source": "ML_Prediction"
         }
         
-        # Add LIME explanation for the main prediction (band gap)
-        try:
-            lime_explanation = self.generate_lime_explanation(
-                composition, 
-                prediction_result["crystal_system"],
-                prediction_result["space_group"],
-                "band_gap"
-            )
-            analysis["lime_explanation"] = lime_explanation
-        except Exception as e:
-            print(f"⚠️ Could not generate LIME explanation: {e}")
-            analysis["lime_explanation"] = None
+        # Start LIME analysis in background (non-blocking)
+        self._start_background_lime_analysis(
+            composition, 
+            prediction_result["crystal_system"],
+            prediction_result["space_group"]
+        )
         
         # Ensure JSON serializable
         analysis = convert_to_json_serializable(analysis)
@@ -592,7 +667,42 @@ class PerovskitePredictionService:
         
         return status
     
-    def generate_lime_explanation(self, composition, crystal_system=None, space_group=None, property_name="band_gap"):
+    def _start_background_lime_analysis(self, composition, crystal_system, space_group):
+        """Start LIME analysis in a background thread (non-blocking)."""
+        def background_lime_worker():
+            """Background worker function for LIME analysis."""
+            try:
+                print(f"🔄 Starting background LIME analysis for {composition}...")
+                properties_to_explain = ["band_gap", "formation_energy", "magnetization"]
+                
+                for prop in properties_to_explain:
+                    try:
+                        self.generate_lime_explanation(
+                            composition, 
+                            crystal_system,
+                            space_group,
+                            prop,
+                            save_results=True  # Save to results folder
+                        )
+                        print(f"✅ Background LIME completed for {prop}")
+                    except Exception as e:
+                        print(f"⚠️ Background LIME failed for {prop}: {e}")
+                
+                print(f"🎉 Background LIME analysis completed for {composition}")
+                
+            except Exception as e:
+                print(f"❌ Background LIME analysis failed for {composition}: {e}")
+        
+        # Start background thread
+        lime_thread = threading.Thread(
+            target=background_lime_worker,
+            name=f"LIME-{composition}",
+            daemon=True  # Thread will not prevent program exit
+        )
+        lime_thread.start()
+        print(f"🚀 Background LIME analysis started for {composition}")
+    
+    def generate_lime_explanation(self, composition, crystal_system=None, space_group=None, property_name="band_gap", save_results=True):
         """Generate LIME explanation for a prediction."""
         if not self.is_trained:
             raise ValueError("Models not trained. Please train models first.")
@@ -603,13 +713,34 @@ class PerovskitePredictionService:
         )
         X_train = self.data_processor.X_features
         
+        # Debug information
+        print(f"🔍 LIME Debug - X_train status: {X_train is not None}")
+        if X_train is not None:
+            print(f"🔍 LIME Debug - X_train shape: {X_train.shape}")
+        else:
+            print(f"🔍 LIME Debug - Data processor status:")
+            print(f"   - X_features_compositional: {self.data_processor.X_features_compositional is not None}")
+            print(f"   - X_features: {self.data_processor.X_features is not None}")
+            print(f"   - Is data loaded: {self.is_data_loaded}")
+            print(f"   - Is trained: {self.is_trained}")
+        
         if X_train is None or len(X_train) == 0:
             raise ValueError("Training data not available for LIME explanation")
         
+        # Handle both pandas DataFrame and numpy array cases
+        if hasattr(X_train, 'values'):
+            # It's a pandas DataFrame
+            X_train_values = X_train.values
+            feature_names = [f"feature_{i}" for i in range(X_train.shape[1])]
+        else:
+            # It's already a numpy array
+            X_train_values = X_train
+            feature_names = [f"feature_{i}" for i in range(X_train.shape[1])]
+        
         # Create LIME explainer
         explainer = lime_tabular.LimeTabularExplainer(
-            X_train.values,
-            feature_names=[f"feature_{i}" for i in range(X_train.shape[1])],
+            X_train_values,
+            feature_names=feature_names,
             class_names=[property_name],
             mode='regression',
             discretize_continuous=True
@@ -619,21 +750,37 @@ class PerovskitePredictionService:
         def predict_fn(x):
             predictions = []
             for sample in x:
-                sample_df = pd.DataFrame([sample], columns=X_train.columns)
-                if property_name == "band_gap":
-                    pred = self.models.bayesian_model.predict(sample_df)[0]
-                elif property_name == "formation_energy":
-                    pred = self.models.predict_formation_energy(sample_df)[0]
-                elif property_name == "magnetization":
-                    pred = self.models.predict_magnetization(sample_df)[0]
-                else:
-                    pred = self.models.bayesian_model.predict(sample_df)[0]
+                # Use the predict_properties method which expects numpy array
+                sample_array = np.array(sample).reshape(1, -1)
+                
+                # Get all predictions from the model
+                all_predictions, _ = self.models.predict_properties(sample_array)
+                
+                # Map property names to model keys
+                property_map = {
+                    "band_gap": "Band Gap (eV)",
+                    "formation_energy": "Formation Energy (eV/atom)",
+                    "magnetization": "Total Magnetization (bohr)"
+                }
+                
+                # Get the specific property prediction
+                model_key = property_map.get(property_name, "Band Gap (eV)")
+                pred = all_predictions.get(model_key, 0.0)
                 predictions.append(pred)
+            
             return np.array(predictions)
+        
+        # Handle both pandas DataFrame and numpy array cases for features
+        if hasattr(features, 'values'):
+            # It's a pandas DataFrame
+            features_array = features.values[0]
+        else:
+            # It's already a numpy array
+            features_array = features[0] if len(features.shape) > 1 else features
         
         # Generate explanation
         explanation = explainer.explain_instance(
-            features.values[0], 
+            features_array, 
             predict_fn, 
             num_features=10,
             num_samples=1000
@@ -666,18 +813,47 @@ class PerovskitePredictionService:
         
         plt.tight_layout()
         
-        # Convert plot to base64 string
+        # Save to results folder if requested
+        saved_files = {}
+        if save_results:
+            try:
+                from datetime import datetime
+                import json
+                
+                # Create timestamp for file naming
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                
+                # Clean composition name for filename
+                clean_comp = composition.replace(" ", "").replace("(", "").replace(")", "")
+                
+                # Ensure results directory exists
+                results_dir = os.path.join(os.path.dirname(__file__), 'results', 'lime_analysis')
+                os.makedirs(results_dir, exist_ok=True)
+                
+                # Save plot
+                plot_filename = f"{clean_comp}_lime_{property_name}_{timestamp}.png"
+                plot_path = os.path.join(results_dir, plot_filename)
+                plt.savefig(plot_path, format='png', dpi=300, bbox_inches='tight')
+                saved_files['plot_path'] = plot_path
+                saved_files['plot_filename'] = plot_filename
+                
+                print(f"✅ LIME plot saved: {plot_path}")
+                
+            except Exception as e:
+                print(f"⚠️ Could not save LIME plot: {e}")
+        
+        # Convert plot to base64 string for immediate return
         buffer = io.BytesIO()
         plt.savefig(buffer, format='png', dpi=300, bbox_inches='tight')
         buffer.seek(0)
         plot_data = base64.b64encode(buffer.getvalue()).decode()
         plt.close()
         
-        # Return explanation data
+        # Prepare explanation data
         explanation_data = {
             "composition": composition,
             "property": property_name,
-            "prediction_value": float(predict_fn(features.values)[0]),
+            "prediction_value": float(predict_fn(features_array.reshape(1, -1))[0]),
             "feature_importance": [
                 {
                     "feature": name,
@@ -692,4 +868,65 @@ class PerovskitePredictionService:
                                f"red bars show features that decrease it."
         }
         
+        # Save explanation data to JSON file if requested
+        if save_results:
+            try:
+                explanation_filename = f"{clean_comp}_lime_{property_name}_{timestamp}.json"
+                explanation_path = os.path.join(results_dir, explanation_filename)
+                
+                # Create a copy without the base64 image for JSON storage
+                json_data = explanation_data.copy()
+                del json_data['plot_image']  # Remove large base64 data
+                json_data['saved_files'] = saved_files
+                json_data['timestamp'] = timestamp
+                
+                with open(explanation_path, 'w') as f:
+                    json.dump(json_data, f, indent=2, default=str)
+                
+                saved_files['explanation_path'] = explanation_path
+                saved_files['explanation_filename'] = explanation_filename
+                
+                print(f"✅ LIME explanation saved: {explanation_path}")
+                
+            except Exception as e:
+                print(f"⚠️ Could not save LIME explanation: {e}")
+        
+        # Add saved file information to the returned data
+        if saved_files:
+            explanation_data['saved_files'] = saved_files
+        
         return convert_to_json_serializable(explanation_data)
+    
+    def get_expert_analysis(self, composition):
+        """Get expert analysis for a composition using the LLM-powered analyzer."""
+        print(f"🔍 Getting expert analysis for: {composition}")
+        
+        # Try to initialize expert analyzer if not already done
+        if not self.expert_analyzer and self.is_trained and self.is_data_loaded:
+            print("🔧 Expert analyzer not initialized, attempting to initialize now...")
+            self._initialize_expert_analyzer()
+        
+        if not self.expert_analyzer:
+            error_msg = 'Expert analyzer not available. Please ensure GROQ_API_KEY is set.'
+            print(f"❌ {error_msg}")
+            return {
+                'success': False,
+                'error': error_msg,
+                'composition': composition
+            }
+        
+        try:
+            print("✅ Expert analyzer available, getting analysis...")
+            result = self.expert_analyzer.get_expert_analysis_api(composition)
+            print(f"✅ Expert analysis completed: {result.get('success', False)}")
+            return result
+        except Exception as e:
+            error_msg = f'Error getting expert analysis: {str(e)}'
+            print(f"❌ {error_msg}")
+            import traceback
+            traceback.print_exc()
+            return {
+                'success': False,
+                'error': error_msg,
+                'composition': composition
+            }

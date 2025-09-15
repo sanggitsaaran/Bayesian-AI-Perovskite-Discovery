@@ -13,6 +13,28 @@ import numpy as np
 import logging
 import json
 
+# Load environment variables from .env file if it exists
+try:
+    from dotenv import load_dotenv
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+    if os.path.exists(env_path):
+        load_dotenv(env_path)
+        print("✅ Loaded environment variables from .env file")
+        # Debug: Check if GROQ_API_KEY is loaded
+        if os.getenv('GROQ_API_KEY'):
+            print("✅ GROQ_API_KEY is available")
+        else:
+            print("❌ GROQ_API_KEY not found in environment")
+    else:
+        print(f"❌ .env file not found at {env_path}")
+except ImportError:
+    print("ℹ️ python-dotenv not installed. Using system environment variables only.")
+    # Check system environment
+    if os.getenv('GROQ_API_KEY'):
+        print("✅ GROQ_API_KEY found in system environment")
+    else:
+        print("❌ GROQ_API_KEY not found in system environment")
+
 # Add the backend directory to Python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -64,8 +86,26 @@ if os.path.exists(MODEL_PATH):
 if os.path.exists(DATA_PATH):
     prediction_service.data_processor.load_data(DATA_PATH)
     prediction_service.data_processor.clean_data()
+    
+    # Extract features if models are already trained (needed for LIME)
+    if prediction_service.is_trained:
+        try:
+            print("🔧 Extracting features for LIME analysis...")
+            prediction_service.data_processor.extract_compositional_features()
+            prediction_service.data_processor.extract_structural_features(prediction_service.models.struct_encoder)
+            prediction_service.data_processor.combine_features()  # This was missing!
+            print("✅ Features extracted and combined for LIME analysis")
+        except Exception as e:
+            print(f"⚠️ Could not extract features: {e}")
+            import traceback
+            traceback.print_exc()
+    
     prediction_service.is_data_loaded = True
     print("✅ Training data loaded at startup")
+    
+    # Initialize expert analyzer now that both models and data are loaded
+    if prediction_service.is_trained:
+        prediction_service._initialize_expert_analyzer()
 
 # Global error handler
 @app.errorhandler(Exception)
@@ -120,11 +160,14 @@ def home():
             "GET /api/status": "Service status",
             "POST /api/predict": "Single composition prediction",
             "POST /api/predict/batch": "Batch composition predictions",
-            "POST /api/analyze": "Detailed compound analysis",
+            "POST /api/analyze": "Detailed compound analysis with LIME",
             "POST /api/screen": "Polymorph screening",
             "POST /api/explain": "LIME explanation for predictions",
+            "POST /api/expert-analysis": "Expert analysis using LLM",
             "POST /api/train": "Train models",
-            "GET /api/elements": "Available elements"
+            "GET /api/elements": "Available elements",
+            "GET /api/results/<filename>": "Serve analysis result files",
+            "GET /api/results/list": "List available result files"
         },
         "timestamp": datetime.now().isoformat()
     })
@@ -364,6 +407,42 @@ def explain_prediction():
         }), 500
 
 
+@app.route('/api/expert-analysis', methods=['POST'])
+def get_expert_analysis():
+    """Get expert analysis for a composition using LLM."""
+    try:
+        data = request.get_json()
+        
+        if not data or 'composition' not in data:
+            return safe_jsonify({
+                "error": "Missing required field",
+                "message": "Request must include 'composition' field",
+                "timestamp": datetime.now().isoformat()
+            }), 400
+        
+        composition = data['composition']
+        
+        # Get expert analysis
+        analysis = prediction_service.get_expert_analysis(composition)
+        analysis["timestamp"] = datetime.now().isoformat()
+        
+        return safe_jsonify(analysis)
+        
+    except ValueError as e:
+        return safe_jsonify({
+            "error": "Expert analysis error",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }), 400
+    except Exception as e:
+        logger.error(f"Expert analysis error: {str(e)}")
+        return safe_jsonify({
+            "error": "Internal error during expert analysis",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }), 500
+
+
 @app.route('/api/train', methods=['POST'])
 def train_models():
     """Train models from scratch."""
@@ -427,6 +506,64 @@ def get_training_summary():
         }), 500
 
 
+@app.route('/api/results/<path:filename>')
+def serve_results_file(filename):
+    """Serve analysis result files (LIME plots, etc.)."""
+    try:
+        results_dir = os.path.join(os.path.dirname(__file__), 'results')
+        return send_from_directory(results_dir, filename)
+    except Exception as e:
+        logger.error(f"Error serving results file {filename}: {str(e)}")
+        return safe_jsonify({
+            "error": "File not found",
+            "message": f"Could not serve file {filename}",
+            "timestamp": datetime.now().isoformat()
+        }), 404
+
+
+@app.route('/api/results/list', methods=['GET'])
+def list_results_files():
+    """List available analysis result files."""
+    try:
+        results_dir = os.path.join(os.path.dirname(__file__), 'results')
+        
+        if not os.path.exists(results_dir):
+            return safe_jsonify({
+                "files": [],
+                "total_files": 0,
+                "timestamp": datetime.now().isoformat()
+            })
+        
+        files = []
+        for root, dirs, filenames in os.walk(results_dir):
+            for filename in filenames:
+                if filename.endswith(('.png', '.json', '.txt')):
+                    file_path = os.path.join(root, filename)
+                    relative_path = os.path.relpath(file_path, results_dir).replace('\\', '/')
+                    file_info = {
+                        "filename": filename,
+                        "path": relative_path,
+                        "type": filename.split('.')[-1],
+                        "size": os.path.getsize(file_path),
+                        "modified": datetime.fromtimestamp(os.path.getmtime(file_path)).isoformat()
+                    }
+                    files.append(file_info)
+        
+        return safe_jsonify({
+            "files": files,
+            "total_files": len(files),
+            "timestamp": datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.error(f"Error listing results files: {str(e)}")
+        return safe_jsonify({
+            "error": "Internal error listing files",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }), 500
+
+
 # Utility endpoint for serving the dataset info
 @app.route('/api/dataset-info', methods=['GET'])
 def get_dataset_info():
@@ -478,6 +615,6 @@ if __name__ == '__main__':
     app.run(
         host='0.0.0.0',
         port=5000,
-        debug=True,
+        debug=False,
         threaded=True
     )

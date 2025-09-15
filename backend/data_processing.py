@@ -80,6 +80,10 @@ class PerovskiteDataProcessor:
         print(f"  Original: {original_count} → Stable: {stable_count} → Final: {len(self.data)} entries")
         return self.data
     
+    def parse_composition(self, composition_str):
+        """Public alias for _parse_composition method."""
+        return self._parse_composition(composition_str)
+    
     def _parse_composition(self, composition_str):
         """Parse composition string into A, B, X site elements."""
         try:

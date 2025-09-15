@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   Paper,
   Typography,
@@ -10,7 +11,6 @@ import {
   CardContent,
   CircularProgress,
   Alert,
-  Divider,
   Chip,
   Table,
   TableBody,
@@ -43,6 +43,8 @@ const AnalysisInterface = ({ systemStatus }) => {
   const [composition, setComposition] = useState('Ca1 Ti1 O3');
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [expertAnalysis, setExpertAnalysis] = useState(null);
+  const [gettingExpertAnalysis, setGettingExpertAnalysis] = useState(false);
   const [error, setError] = useState(null);
 
   const isSystemReady = systemStatus?.is_trained && systemStatus?.is_data_loaded;
@@ -57,6 +59,7 @@ const AnalysisInterface = ({ systemStatus }) => {
 
     setAnalyzing(true);
     setError(null);
+    setExpertAnalysis(null);
 
     try {
       const response = await apiService.analyzeCompound(composition);
@@ -64,12 +67,35 @@ const AnalysisInterface = ({ systemStatus }) => {
       const analysisData = response.analysis || response;
       setAnalysisResult(analysisData);
       toast.success('Analysis completed successfully!');
+      
+      // Automatically get expert analysis after regular analysis
+      await getExpertAnalysis();
     } catch (err) {
       const errorInfo = handleApiError(err);
       setError(errorInfo.message);
       toast.error(errorInfo.message);
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const getExpertAnalysis = async () => {
+    setGettingExpertAnalysis(true);
+    
+    try {
+      const response = await apiService.getExpertAnalysis(composition);
+      if (response.success) {
+        setExpertAnalysis(response);
+        toast.success('Expert analysis completed!');
+      } else {
+        console.warn('Expert analysis not available:', response.error);
+        toast.info('Expert analysis not available - continuing with basic analysis');
+      }
+    } catch (err) {
+      console.warn('Expert analysis failed:', err);
+      toast.info('Expert analysis not available - continuing with basic analysis');
+    } finally {
+      setGettingExpertAnalysis(false);
     }
   };
 
@@ -127,9 +153,22 @@ const AnalysisInterface = ({ systemStatus }) => {
                   onClick={handleDetailedAnalysis}
                   disabled={analyzing || !isSystemReady}
                   startIcon={analyzing ? <CircularProgress size={20} /> : <ScienceIcon />}
+                  sx={{ mb: 2 }}
                 >
                   {analyzing ? 'Analyzing...' : 'Detailed Analysis'}
                 </Button>
+                
+                {analysisResult && (
+                  <Button
+                    variant="outlined"
+                    fullWidth
+                    onClick={getExpertAnalysis}
+                    disabled={gettingExpertAnalysis}
+                    startIcon={gettingExpertAnalysis ? <CircularProgress size={16} /> : <ScienceIcon />}
+                  >
+                    {gettingExpertAnalysis ? 'Getting Expert Analysis...' : 'Get Expert Analysis'}
+                  </Button>
+                )}
               </Box>
 
               {error && (
@@ -214,22 +253,84 @@ const AnalysisInterface = ({ systemStatus }) => {
                     </TableBody>
                   </Table>
                 </TableContainer>
+              </CardContent>
+            </Card>
+          )}
 
-                {/* LIME Explanation */}
-                {analysisResult.lime_explanation && (
-                  <>
-                    <Divider sx={{ my: 2 }} />
-                    <Typography variant="h6" gutterBottom>
-                      Feature Importance (LIME)
-                    </Typography>
-                    <Box sx={{ textAlign: 'center' }}>
-                      <img 
-                        src={`data:image/png;base64,${analysisResult.lime_explanation}`}
-                        alt="LIME Feature Importance"
-                        style={{ maxWidth: '100%', height: 'auto' }}
-                      />
+          {/* Expert Analysis Section */}
+          {(expertAnalysis || gettingExpertAnalysis) && (
+            <Card sx={{ mt: 2 }}>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>
+                  <ScienceIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                  Expert Analysis
+                </Typography>
+                
+                {gettingExpertAnalysis ? (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <CircularProgress size={20} />
+                    <Typography>Getting expert insights...</Typography>
+                  </Box>
+                ) : expertAnalysis?.success ? (
+                  <Box>
+                    {/* Expert Analysis Content */}
+                    <Box sx={{ mb: 2 }}>
+                      <ReactMarkdown
+                        components={{
+                          // Custom styling for markdown elements
+                          h1: ({ children }) => <Typography variant="h4" gutterBottom>{children}</Typography>,
+                          h2: ({ children }) => <Typography variant="h5" gutterBottom sx={{ mt: 2 }}>{children}</Typography>,
+                          h3: ({ children }) => <Typography variant="h6" gutterBottom sx={{ mt: 1.5 }}>{children}</Typography>,
+                          h4: ({ children }) => <Typography variant="subtitle1" gutterBottom sx={{ mt: 1, fontWeight: 'bold' }}>{children}</Typography>,
+                          p: ({ children }) => <Typography variant="body1" paragraph sx={{ lineHeight: 1.6 }}>{children}</Typography>,
+                          strong: ({ children }) => <Box component="span" sx={{ fontWeight: 'bold' }}>{children}</Box>,
+                          em: ({ children }) => <Box component="span" sx={{ fontStyle: 'italic' }}>{children}</Box>,
+                          ul: ({ children }) => <List dense sx={{ pl: 2 }}>{children}</List>,
+                          ol: ({ children }) => <List dense sx={{ pl: 2 }}>{children}</List>,
+                          li: ({ children }) => <ListItem sx={{ py: 0.5, px: 0 }}><ListItemText primary={children} /></ListItem>,
+                          code: ({ children }) => <Box component="code" sx={{ 
+                            bgcolor: 'grey.100', 
+                            px: 0.5, 
+                            py: 0.25, 
+                            borderRadius: 0.5, 
+                            fontFamily: 'monospace',
+                            fontSize: '0.875rem'
+                          }}>{children}</Box>
+                        }}
+                      >
+                        {expertAnalysis.expert_analysis}
+                      </ReactMarkdown>
                     </Box>
-                  </>
+                    
+                    {/* Similar Compounds */}
+                    {expertAnalysis.similar_compounds && expertAnalysis.similar_compounds.length > 0 && (
+                      <Accordion sx={{ mt: 2 }}>
+                        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                          <Typography variant="subtitle1">Similar Compounds in Dataset</Typography>
+                        </AccordionSummary>
+                        <AccordionDetails>
+                          <Box>
+                            {expertAnalysis.similar_compounds.map((compound, index) => (
+                              <Box key={index} sx={{ mb: 2, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
+                                <Typography variant="subtitle2" gutterBottom>
+                                  {compound.composition} ({compound.similarity})
+                                </Typography>
+                                <Typography variant="body2">
+                                  Band Gap: {compound.properties?.band_gap?.toFixed(2)} eV, 
+                                  Formation Energy: {compound.properties?.formation_energy?.toFixed(3)} eV/atom, 
+                                  Magnetization: {compound.properties?.magnetization?.toFixed(3)} bohr
+                                </Typography>
+                              </Box>
+                            ))}
+                          </Box>
+                        </AccordionDetails>
+                      </Accordion>
+                    )}
+                  </Box>
+                ) : (
+                  <Alert severity="info">
+                    Expert analysis not available. The system is running with basic analysis only.
+                  </Alert>
                 )}
               </CardContent>
             </Card>

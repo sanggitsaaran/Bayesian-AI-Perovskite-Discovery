@@ -131,3 +131,26 @@ dmypy.json
 *.h5
 *.hdf5
 models/saved_models/
+
+# Results and Analysis Output
+backend/results/
+frontend/public/results/
+*.png
+*.jpg
+*.jpeg
+*.svg
+analysis_results/
+lime_analysis/
+expert_analysis/
+
+# Data files (optional - uncomment if you want to exclude large datasets)
+# *.csv
+# *.xlsx
+# *.json
+# data/raw/
+# data/processed/
+
+# Test output files
+test_*.png
+test_*.json
+test_output/

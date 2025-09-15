@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
-  Paper,
   Typography,
   Grid,
   TextField,
@@ -38,9 +37,6 @@ const PredictionInterface = ({ systemStatus }) => {
   const [predicting, setPredicting] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
-  const [batchMode, setBatchMode] = useState(false);
-  const [batchCompositions, setBatchCompositions] = useState('Ca1 Ti1 O3\nSr1 Ti1 O3\nBa1 Ti1 O3');
-  const [batchResults, setBatchResults] = useState(null);
 
   const handleSinglePrediction = async () => {
     // Validate composition
@@ -69,42 +65,6 @@ const PredictionInterface = ({ systemStatus }) => {
     }
   };
 
-  const handleBatchPrediction = async () => {
-    const compositions = batchCompositions
-      .split('\n')
-      .map(line => line.trim())
-      .filter(line => line);
-
-    if (compositions.length === 0) {
-      toast.error('Please enter at least one composition');
-      return;
-    }
-
-    // Validate all compositions
-    for (const comp of compositions) {
-      const validation = validateComposition(comp);
-      if (!validation.valid) {
-        toast.error(`Invalid composition "${comp}": ${validation.error}`);
-        return;
-      }
-    }
-
-    setPredicting(true);
-    setError(null);
-
-    try {
-      const response = await apiService.predictBatch(compositions);
-      setBatchResults(response.results);
-      toast.success(`Batch prediction completed for ${response.total_predictions} compositions!`);
-    } catch (err) {
-      const errorInfo = handleApiError(err);
-      setError(errorInfo.message);
-      toast.error(errorInfo.message);
-    } finally {
-      setPredicting(false);
-    }
-  };
-
   const getStabilityColor = (isStable) => {
     return isStable ? 'success' : 'error';
   };
@@ -115,7 +75,7 @@ const PredictionInterface = ({ systemStatus }) => {
   };
 
   const exportResults = () => {
-    const data = batchMode ? batchResults : [result];
+    const data = [result];
     const json = JSON.stringify(data, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -159,72 +119,26 @@ const PredictionInterface = ({ systemStatus }) => {
                 Composition Input
               </Typography>
 
-              {/* Single vs Batch Mode Toggle */}
-              <Box sx={{ mb: 2 }}>
-                <Button
-                  variant={!batchMode ? 'contained' : 'outlined'}
-                  onClick={() => setBatchMode(false)}
-                  sx={{ mr: 1 }}
-                >
-                  Single Prediction
-                </Button>
-                <Button
-                  variant={batchMode ? 'contained' : 'outlined'}
-                  onClick={() => setBatchMode(true)}
-                >
-                  Batch Prediction
-                </Button>
-              </Box>
+              {/* Single Prediction Form */}
+              <TextField
+                label="Composition"
+                fullWidth
+                value={composition}
+                onChange={(e) => setComposition(e.target.value)}
+                placeholder="e.g., Ca1 Ti1 O3"
+                helperText="Enter composition in format: A1 B1 X3"
+                sx={{ mb: 2 }}
+              />
 
-              {!batchMode ? (
-                <>
-                  {/* Single Prediction Form */}
-                  <TextField
-                    label="Composition"
-                    fullWidth
-                    value={composition}
-                    onChange={(e) => setComposition(e.target.value)}
-                    placeholder="e.g., Ca1 Ti1 O3"
-                    helperText="Enter composition in format: A1 B1 X3"
-                    sx={{ mb: 2 }}
-                  />
-
-                  <Button
-                    variant="contained"
-                    fullWidth
-                    onClick={handleSinglePrediction}
-                    disabled={predicting || !isSystemReady}
-                    startIcon={predicting ? <CircularProgress size={20} /> : <ScienceIcon />}
-                  >
-                    {predicting ? 'Predicting...' : 'Predict Properties'}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {/* Batch Prediction Form */}
-                  <TextField
-                    label="Compositions (one per line)"
-                    fullWidth
-                    multiline
-                    rows={6}
-                    value={batchCompositions}
-                    onChange={(e) => setBatchCompositions(e.target.value)}
-                    placeholder="Ca1 Ti1 O3&#10;Sr1 Ti1 O3&#10;Ba1 Ti1 O3"
-                    helperText="Enter one composition per line"
-                    sx={{ mb: 2 }}
-                  />
-
-                  <Button
-                    variant="contained"
-                    fullWidth
-                    onClick={handleBatchPrediction}
-                    disabled={predicting || !isSystemReady}
-                    startIcon={predicting ? <CircularProgress size={20} /> : <ScienceIcon />}
-                  >
-                    {predicting ? 'Predicting...' : 'Predict Batch'}
-                  </Button>
-                </>
-              )}
+              <Button
+                variant="contained"
+                fullWidth
+                onClick={handleSinglePrediction}
+                disabled={predicting || !isSystemReady}
+                startIcon={predicting ? <CircularProgress size={20} /> : <ScienceIcon />}
+              >
+                {predicting ? 'Predicting...' : 'Predict Properties'}
+              </Button>
 
               {error && (
                 <Alert severity="error" sx={{ mt: 2 }}>
@@ -237,7 +151,7 @@ const PredictionInterface = ({ systemStatus }) => {
 
         {/* Results Panel */}
         <Grid item xs={12} md={6}>
-          {!batchMode && result && (
+          {result && (
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>
@@ -315,75 +229,6 @@ const PredictionInterface = ({ systemStatus }) => {
                 >
                   Export Results
                 </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {batchMode && batchResults && (
-            <Card>
-              <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="h6">
-                    Batch Results ({batchResults.length})
-                  </Typography>
-                  <Button
-                    variant="outlined"
-                    startIcon={<DownloadIcon />}
-                    onClick={exportResults}
-                    size="small"
-                  >
-                    Export
-                  </Button>
-                </Box>
-
-                <TableContainer sx={{ maxHeight: 400 }}>
-                  <Table stickyHeader size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Composition</TableCell>
-                        <TableCell align="right">Band Gap (eV)</TableCell>
-                        <TableCell align="right">Form. Energy (eV/atom)</TableCell>
-                        <TableCell align="center">Stable</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {batchResults.map((result, index) => {
-                        if (result.error) {
-                          return (
-                            <TableRow key={index}>
-                              <TableCell>{result.composition}</TableCell>
-                              <TableCell colSpan={3} align="center">
-                                <Typography color="error" variant="body2">
-                                  Error: {result.error}
-                                </Typography>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        }
-
-                        const formatted = formatPredictionResult(result);
-                        return (
-                          <TableRow key={index}>
-                            <TableCell>{formatted.composition}</TableCell>
-                            <TableCell align="right">
-                              {formatValue(formatted.properties.bandGap.value)}
-                            </TableCell>
-                            <TableCell align="right">
-                              {formatValue(formatted.properties.formationEnergy.value)}
-                            </TableCell>
-                            <TableCell align="center">
-                              <Chip
-                                label={formatted.stability.is_stable ? 'Yes' : 'No'}
-                                color={getStabilityColor(formatted.stability.is_stable)}
-                                size="small"
-                              />
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
               </CardContent>
             </Card>
           )}

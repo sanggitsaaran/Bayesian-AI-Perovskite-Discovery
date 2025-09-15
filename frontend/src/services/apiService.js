@@ -129,6 +129,14 @@ export const apiService = {
     return response.data;
   },
 
+  // Expert analysis endpoint
+  async getExpertAnalysis(composition) {
+    const response = await api.post('/api/expert-analysis', {
+      composition: composition
+    });
+    return response.data;
+  },
+
   // Data endpoints
   async getAvailableElements() {
     const response = await api.get('/api/elements');
