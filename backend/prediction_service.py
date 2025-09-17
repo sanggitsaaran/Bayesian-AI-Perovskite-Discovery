@@ -367,7 +367,7 @@ class PerovskitePredictionService:
                         # Check if it exists in original data but was filtered out during preprocessing
                         print(f"⚠️  {composition} found in original data but not in training data (likely unstable)")
         
-        # Use training structure if available, otherwise default structure
+        # Use training structure if available, otherwise predict best polymorph
         if training_structure:
             prediction_result = self.predict_single(
                 composition, 
@@ -375,8 +375,30 @@ class PerovskitePredictionService:
                 training_structure["space_group"]
             )
         else:
-            # For new materials not in training data, use default structure
-            prediction_result = self.predict_single(composition)
+            # For new materials not in training data, find the most stable polymorph
+            print(f"🔬 Compound {composition} not found in dataset. Screening polymorphs...")
+            top_polymorphs = self._predict_best_polymorph(composition)
+            
+            if top_polymorphs and len(top_polymorphs) > 0:
+                # Use the most stable polymorph for the main prediction
+                best_polymorph = top_polymorphs[0]
+                prediction_result = self.predict_single(
+                    composition,
+                    best_polymorph["crystal_system"],
+                    best_polymorph["space_group"]
+                )
+                
+                # Add polymorph screening results to the prediction
+                prediction_result["polymorph_screening"] = {
+                    "total_tested": len(top_polymorphs),
+                    "top_3_polymorphs": top_polymorphs,
+                    "most_stable": best_polymorph,
+                    "note": "Multiple structures tested, showing most stable"
+                }
+            else:
+                # Fallback to default structure if polymorph screening fails
+                print("⚠️  Polymorph screening failed, using default structure")
+                prediction_result = self.predict_single(composition)
         
         # Compile detailed analysis showing only ML predictions
         analysis = {
@@ -392,6 +414,10 @@ class PerovskitePredictionService:
             "predictions": prediction_result["predictions"],
             "source": "ML_Prediction"
         }
+        
+        # Add polymorph screening results if available
+        if "polymorph_screening" in prediction_result:
+            analysis["polymorph_screening"] = prediction_result["polymorph_screening"]
         
         # Start LIME analysis in background (non-blocking)
         self._start_background_lime_analysis(
@@ -426,6 +452,65 @@ class PerovskitePredictionService:
         except Exception as e:
             print(f"⚠️  Could not normalize composition {composition}: {e}")
             return composition
+    
+    def _predict_best_polymorph(self, composition):
+        """Predict the most stable polymorph by testing common perovskite structures."""
+        if not self.is_trained:
+            raise ValueError("Models not trained. Please train models first.")
+        
+        # Common perovskite structures to test
+        test_structures = [
+            ('cubic', 'Pm-3m'),
+            ('tetragonal', 'P4/mmm'),
+            ('orthorhombic', 'Pnma'),
+            ('cubic', 'Im-3m'),
+            ('tetragonal', 'I4/mcm'),
+            ('orthorhombic', 'Imma')
+        ]
+        
+        print(f"🔬 Testing {len(test_structures)} structures for {composition}...")
+        
+        polymorph_results = []
+        
+        for crystal_system, space_group in test_structures:
+            try:
+                # Make prediction for this structure
+                prediction = self.predict_single(composition, crystal_system, space_group)
+                
+                if prediction and "predictions" in prediction:
+                    formation_energy = prediction["predictions"]["formation_energy"]["value"]
+                    
+                    result = {
+                        "crystal_system": crystal_system,
+                        "space_group": space_group,
+                        "formation_energy": formation_energy,
+                        "band_gap": prediction["predictions"]["band_gap"]["value"],
+                        "magnetization": prediction["predictions"]["magnetization"]["value"],
+                        "predictions": prediction["predictions"],
+                        "stability": prediction["stability"]
+                    }
+                    polymorph_results.append(result)
+                    print(f"  ✓ {crystal_system}/{space_group}: Formation Energy = {formation_energy:.3f} eV/atom")
+                    
+            except Exception as e:
+                print(f"  ✗ Failed to predict for {crystal_system}/{space_group}: {e}")
+                continue
+        
+        if not polymorph_results:
+            print("⚠️  No successful predictions for any structure")
+            return None
+        
+        # Sort by formation energy (most stable = most negative)
+        polymorph_results.sort(key=lambda x: x["formation_energy"])
+        
+        # Return top 3 most stable structures
+        top_3 = polymorph_results[:3]
+        
+        print(f"🏆 Most stable structures for {composition}:")
+        for i, result in enumerate(top_3, 1):
+            print(f"  {i}. {result['crystal_system']}/{result['space_group']}: {result['formation_energy']:.3f} eV/atom")
+        
+        return top_3
     
     def screen_polymorphs(self, composition, structures=None):
         """Screen for actual stable polymorphs from the dataset."""
