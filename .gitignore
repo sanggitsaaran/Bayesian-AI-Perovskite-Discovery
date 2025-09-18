@@ -143,6 +143,20 @@ analysis_results/
 lime_analysis/
 expert_analysis/
 
+# Research and Reference Materials
+backend/Reference/
+backend/demo_complete_pdf_system.py
+backend/demo_enhanced_analysis.py
+
+# Testing and validation files
+tests/
+test_*.py
+*_test.py
+quick_test_*.py
+test_*.png
+test_*.json
+test_output/
+test_compound_focused_format.py
 # Data files (optional - uncomment if you want to exclude large datasets)
 # *.csv
 # *.xlsx
@@ -154,3 +168,8 @@ expert_analysis/
 test_*.png
 test_*.json
 test_output/
+
+# Expert Analysis System
+expert_analysis_output/
+research_validation/
+compound_analysis/

@@ -85,7 +85,16 @@ const AnalysisInterface = ({ systemStatus }) => {
     try {
       const response = await apiService.getExpertAnalysis(composition);
       if (response.success) {
-        setExpertAnalysis(response);
+        // Handle new structured response format
+        if (response.analysis_text || response.evidence || response.citations_available !== undefined) {
+          setExpertAnalysis({
+            ...response,
+            success: true
+          });
+        } else {
+          // Handle old format
+          setExpertAnalysis(response);
+        }
         toast.success('Expert analysis completed!');
       } else {
         console.warn('Expert analysis not available:', response.error);
@@ -257,6 +266,72 @@ const AnalysisInterface = ({ systemStatus }) => {
             </Card>
           )}
 
+          {/* Polymorph Screening Results */}
+          {analysisResult?.polymorph_screening && (
+            <Card sx={{ mt: 2 }}>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>
+                  <TrendingUpIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                  Polymorph Screening Results
+                </Typography>
+                
+                <Typography variant="body2" color="text.secondary" gutterBottom>
+                  {analysisResult.polymorph_screening.note}
+                </Typography>
+                
+                <TableContainer component={Paper} variant="outlined" sx={{ mt: 2 }}>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell><strong>Rank</strong></TableCell>
+                        <TableCell><strong>Crystal System</strong></TableCell>
+                        <TableCell><strong>Space Group</strong></TableCell>
+                        <TableCell align="right"><strong>Formation Energy (eV/atom)</strong></TableCell>
+                        <TableCell align="right"><strong>Band Gap (eV)</strong></TableCell>
+                        <TableCell align="right"><strong>Magnetization (bohr)</strong></TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {analysisResult.polymorph_screening.top_3_polymorphs.map((polymorph, index) => (
+                        <TableRow 
+                          key={index}
+                          sx={{ 
+                            backgroundColor: index === 0 ? 'success.light' : 'inherit',
+                            '&:hover': { backgroundColor: 'grey.50' }
+                          }}
+                        >
+                          <TableCell>
+                            <Chip 
+                              label={index === 0 ? ' Most Stable' : `${index + 1}`}
+                              size="small"
+                              color={index === 0 ? 'success' : 'default'}
+                              variant={index === 0 ? 'filled' : 'outlined'}
+                            />
+                          </TableCell>
+                          <TableCell>{polymorph.crystal_system}</TableCell>
+                          <TableCell>{polymorph.space_group}</TableCell>
+                          <TableCell align="right">
+                            <strong>{formatValue(polymorph.formation_energy)}</strong>
+                          </TableCell>
+                          <TableCell align="right">
+                            {formatValue(polymorph.band_gap)}
+                          </TableCell>
+                          <TableCell align="right">
+                            {formatValue(polymorph.magnetization)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+                
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                  💡 The most stable structure (lowest formation energy) is highlighted and used for the main prediction above.
+                </Typography>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Expert Analysis Section */}
           {(expertAnalysis || gettingExpertAnalysis) && (
             <Card sx={{ mt: 2 }}>
@@ -273,6 +348,15 @@ const AnalysisInterface = ({ systemStatus }) => {
                   </Box>
                 ) : expertAnalysis?.success ? (
                   <Box>
+                    {/* Citations availability notice */}
+                    {expertAnalysis.citations_available && (
+                      <Alert severity="info" sx={{ mb: 2 }}>
+                        <Typography variant="body2">
+                          📚 This analysis includes scientific citations [Ref: Source] that reference established theories and principles.
+                        </Typography>
+                      </Alert>
+                    )}
+                    
                     {/* Expert Analysis Content */}
                     <Box sx={{ mb: 2 }}>
                       <ReactMarkdown
@@ -298,30 +382,139 @@ const AnalysisInterface = ({ systemStatus }) => {
                           }}>{children}</Box>
                         }}
                       >
-                        {expertAnalysis.expert_analysis}
+                        {(() => {
+                          // Safely extract text content for ReactMarkdown
+                          const analysisText = expertAnalysis.analysis_text || 
+                                             expertAnalysis.expert_analysis || 
+                                             'No analysis text available';
+                          
+                          // Ensure we have a string, not an object
+                          return typeof analysisText === 'string' ? analysisText : JSON.stringify(analysisText);
+                        })()}
                       </ReactMarkdown>
                     </Box>
                     
-                    {/* Similar Compounds */}
-                    {expertAnalysis.similar_compounds && expertAnalysis.similar_compounds.length > 0 && (
+                    {/* Evidence and Dataset Sources */}
+                    {expertAnalysis?.evidence && (
                       <Accordion sx={{ mt: 2 }}>
                         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                          <Typography variant="subtitle1">Similar Compounds in Dataset</Typography>
+                          <Typography variant="subtitle1">
+                            <InfoIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                            Supporting Evidence & Data Sources
+                          </Typography>
                         </AccordionSummary>
                         <AccordionDetails>
                           <Box>
-                            {expertAnalysis.similar_compounds.map((compound, index) => (
-                              <Box key={index} sx={{ mb: 2, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
+                            {/* Property Evidence */}
+                            {expertAnalysis.evidence?.property_evidence && (
+                              <Box sx={{ mb: 2 }}>
                                 <Typography variant="subtitle2" gutterBottom>
-                                  {compound.composition} ({compound.similarity})
+                                  📊 Property Analysis & Dataset Comparison
                                 </Typography>
-                                <Typography variant="body2">
-                                  Band Gap: {compound.properties?.band_gap?.toFixed(2)} eV, 
-                                  Formation Energy: {compound.properties?.formation_energy?.toFixed(3)} eV/atom, 
-                                  Magnetization: {compound.properties?.magnetization?.toFixed(3)} bohr
+                                {Object.entries(expertAnalysis.evidence.property_evidence).map(([prop, data], index) => (
+                                  data?.predicted_value !== undefined && (
+                                    <Box key={index} sx={{ mb: 1, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
+                                      <Typography variant="body2" fontWeight="bold">
+                                        {prop}: {data.predicted_value?.toFixed(3)}
+                                      </Typography>
+                                      <Typography variant="caption" color="text.secondary">
+                                        Dataset percentile: {data.percentile_in_dataset?.toFixed(1)}% | 
+                                        Based on {data.nearest_examples?.length || 0} similar compounds
+                                      </Typography>
+                                    </Box>
+                                  )
+                                ))}
+                              </Box>
+                            )}
+                            
+                            {/* Benchmark Compounds */}
+                            {expertAnalysis.evidence?.benchmarks && (
+                              <Box sx={{ mb: 2 }}>
+                                <Typography variant="subtitle2" gutterBottom>
+                                  🏆 Reference Materials from Dataset
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary">
+                                  Analysis references established perovskite compounds with known properties for comparison.
                                 </Typography>
                               </Box>
+                            )}
+                            
+                            {/* Similar Compounds */}
+                            {expertAnalysis.evidence?.similar_compounds && expertAnalysis.evidence.similar_compounds.length > 0 && (
+                              <Box sx={{ mb: 2 }}>
+                                <Typography variant="subtitle2" gutterBottom>
+                                  🔍 Similar Compounds in Dataset
+                                </Typography>
+                                {expertAnalysis.evidence.similar_compounds.slice(0, 3).map((compound, index) => (
+                                  <Box key={index} sx={{ mb: 1, p: 1, bgcolor: 'grey.50', borderRadius: 1 }}>
+                                    <Typography variant="caption">
+                                      {compound.composition} ({compound.similarity})
+                                    </Typography>
+                                  </Box>
+                                ))}
+                              </Box>
+                            )}
+                            
+                            <Alert severity="success" sx={{ mt: 2 }}>
+                              <Typography variant="caption">
+                                🔬 All analysis conclusions are supported by machine learning predictions, 
+                                dataset comparisons, and established scientific principles with proper citations.
+                              </Typography>
+                            </Alert>
+                          </Box>
+                        </AccordionDetails>
+                      </Accordion>
+                    )}
+                    
+                    {/* Research Papers Section */}
+                    {expertAnalysis?.evidence?.relevant_research && expertAnalysis.evidence.relevant_research.length > 0 && (
+                      <Accordion sx={{ mt: 2 }}>
+                        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                          <Typography variant="subtitle1">
+                            📚 Relevant Research Papers
+                          </Typography>
+                        </AccordionSummary>
+                        <AccordionDetails>
+                          <Box>
+                            <Typography variant="body2" color="text.secondary" gutterBottom>
+                              Published research supporting the analysis:
+                            </Typography>
+                            {expertAnalysis.evidence.relevant_research.slice(0, 5).map((paper, index) => (
+                              <Box key={index} sx={{ mb: 2, p: 2, bgcolor: 'grey.50', borderRadius: 1, border: '1px solid', borderColor: 'grey.200' }}>
+                                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                                  {paper.authors} ({paper.year}) - {paper.journal}
+                                </Typography>
+                                <Typography variant="body2" gutterBottom>
+                                  "{paper.title}"
+                                </Typography>
+                                <Typography variant="body2" color="primary" gutterBottom>
+                                  <strong>Key Finding:</strong> {paper.key_findings}
+                                </Typography>
+                               
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+                                 
+                                  {paper.doi && (
+                                    <Button
+                                      size="small"
+                                      variant="outlined"
+                                      href={`https://doi.org/${paper.doi}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      sx={{ textTransform: 'none' }}
+                                    >
+                                      DOI: {paper.doi}
+                                    </Button>
+                                  )}
+                                </Box>
+                              </Box>
                             ))}
+                            
+                            <Alert severity="info" sx={{ mt: 2 }}>
+                              <Typography variant="caption">
+                                📖 These papers are automatically selected based on composition similarity and property relevance. 
+                                Citations in the analysis above reference these and other established works.
+                              </Typography>
+                            </Alert>
                           </Box>
                         </AccordionDetails>
                       </Accordion>

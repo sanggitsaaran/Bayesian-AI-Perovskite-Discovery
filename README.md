@@ -27,14 +27,15 @@
 - **Cross-Validation**: Optimized 3-fold CV for faster training
 - **Feature Engineering**: Magpie, MatScholar, MEGNet compositional + structural features
 
-### 🔬 **Material Analysis**
-- **Property Prediction**: Band gap, formation energy, magnetization
+### 🔬 **Advanced Material Analysis**
+- **Property Prediction**: Band gap, formation energy, magnetization with uncertainty quantification
 - **Background LIME Analysis**: Feature importance analysis saved locally (non-blocking)
-- **Expert AI Analysis**: Advanced LLM-powered scientific interpretation using GROQ API
+- **Expert AI Analysis**: Compound-focused scientific interpretation using GROQ API with dual-source research
 - **Polymorph Screening**: Multiple crystal structure analysis
-- **Uncertainty Quantification**: Confidence intervals for all predictions
+- **Research Integration**: 5 local PDFs + 11 curated research papers for comprehensive validation
 - **Intelligent Reasoning**: Chemical bonding analysis, electronic structure interpretation
-- **Dataset Contextualization**: Percentile rankings and benchmark comparisons
+- **Dataset Contextualization**: Percentile rankings, similar compounds, and benchmark comparisons
+- **Structured Analysis**: Bullet-point format for clarity and professional presentation
 
 ### 💻 **Modern Interface**
 - **React Frontend**: Professional Material-UI components
@@ -58,13 +59,17 @@ graph TB
     C --> E[Data Processor]
     C --> F[Expert Analyzer]
     F --> G[GROQ LLM]
-    D --> H[Bayesian Ridge]
-    D --> I[Random Forest]
-    D --> J[XGBoost]
-    E --> K[Feature Extractors]
-    K --> L[Magpie]
-    K --> M[MatScholar]
-    K --> N[MEGNet]
+    F --> H[Local PDF Database]
+    F --> I[Research Paper Database]
+    H --> J[5 Scientific PDFs]
+    I --> K[11 Curated Papers]
+    D --> L[Bayesian Ridge]
+    D --> M[Random Forest]
+    D --> N[XGBoost]
+    E --> O[Feature Extractors]
+    O --> P[Magpie]
+    O --> Q[MatScholar]
+    O --> R[MEGNet]
 ```
 
 ## 📁 Project Structure
@@ -77,6 +82,8 @@ NEW/
 │   ├── models.py           # ML models and training logic
 │   ├── data_processing.py  # Data preprocessing and feature extraction
 │   ├── prediction_service.py # High-level prediction service
+│   ├── expert_analyzer.py  # Advanced compound analysis with research integration
+│   ├── Reference/          # Local PDF database (5 scientific papers)
 │   ├── requirements.txt    # Python dependencies
 │   └── abc3_data.csv      # Dataset (copied from parent directory)
 ├── frontend/               # React web application
@@ -87,6 +94,7 @@ NEW/
 │   │   ├── App.js         # Main application component
 │   │   └── index.js       # Application entry point
 │   └── package.json       # Node.js dependencies
+├── tests/                  # Testing and validation files
 ├── abc3_data.csv          # Original dataset
 └── README.md              # This file
 ```
@@ -171,11 +179,13 @@ cd frontend && npm start         # Terminal 2
 - **Expert AI Analysis** with GROQ-powered scientific interpretation
 
 #### **Expert Analysis Features**
-- 🧬 **Chemical Reasoning**: Electronic configurations, bonding analysis
-- 📊 **Dataset Comparison**: Percentile rankings, benchmark comparisons
-- 🎯 **Application Potential**: Specific use cases, performance expectations
-- ⚛️ **Property Interpretation**: First-principles explanations
-- ⚗️ **Synthesis Assessment**: Methods, challenges, stability
+- 🧬 **Compound-Focused Analysis**: Detailed analysis of specific perovskite compositions
+- 📊 **Machine Learning Integration**: ML predictions with dataset context and percentile rankings
+- � **Research Validation**: Dual-source system with 5 local PDFs + 11 curated research papers
+- ⚛️ **Property Interpretation**: Electronic structure, formation mechanisms, magnetic behavior
+- 🎯 **Application Assessment**: Specific use cases and performance expectations
+- ⚗️ **Synthesis Insights**: Processing methods, stability analysis, and practical considerations
+- 📋 **Structured Format**: Professional bullet-point analysis for clarity
 
 ### 📈 **System Monitoring**
 - **System Status Tab** → Monitor health, training status, API connectivity
@@ -237,6 +247,43 @@ curl http://localhost:5000/api/health
 - Typical R² scores: 0.85-0.95 depending on property
 - Uncertainty quantification provides confidence intervals
 - Handles both known and hypothetical compositions
+
+## 🔬 Expert Analysis System
+
+### 🧠 **Compound-Focused Analysis Architecture**
+The expert analysis system provides detailed scientific interpretation of perovskite compounds using a dual-source research approach:
+
+#### **🎯 Analysis Format**
+- **Title**: "Detailed Analysis of [Compound] Perovskite"
+- **Section 1**: Chemical Composition and Structure Analysis
+- **Section 2**: Machine Learning Prediction Analysis  
+- **Section 3**: Comprehensive Property Assessment
+- **Format**: Professional bullet-point structure for clarity
+
+#### **📚 Dual-Source Research Integration**
+1. **Local PDF Database**: 5 scientific papers in `backend/Reference/`
+   - High-quality research papers on perovskite materials
+   - Automatically extracted and processed for relevant content
+   - Used for detailed property validation and synthesis insights
+
+2. **Curated Research Database**: 11 manually selected research papers
+   - Comprehensive coverage of perovskite properties and applications
+   - Integrated as supporting evidence throughout the analysis
+   - Provides broad context and comparative data
+
+#### **🔍 Analysis Features**
+- **ML Prediction Focus**: ML predictions as primary content with dataset context
+- **Research Integration**: Research findings woven throughout (not separate sections)
+- **Uncertainty Analysis**: Dataset percentiles, similar compounds, reliability assessment
+- **Practical Insights**: Applications, synthesis methods, processing considerations
+- **Scientific Rigor**: First-principles reasoning with research validation
+
+#### **💡 Key Improvements Over Literature Review**
+- **Primary Subject**: The specific compound being analyzed (not paper summaries)
+- **Supporting Evidence**: Research findings integrated naturally throughout
+- **Practical Focus**: Real-world applications and synthesis insights
+- **Structured Format**: Clear bullet points for professional presentation
+- **Scientific Depth**: Maintains rigor while focusing on compound properties
 
 ## 🚀 Production Deployment
 
@@ -325,6 +372,13 @@ REACT_APP_API_URL=http://your-backend-url:5000
    - Ensure GROQ_API_KEY environment variable is set
    - Check internet connectivity for GROQ API access
    - Verify API key is valid and has sufficient credits
+   - Ensure Reference/ folder contains PDF files for local research database
+
+8. **Research integration issues:**
+   - Check that backend/Reference/ folder contains the 5 PDF research papers
+   - Verify PDF files are readable (not corrupted)
+   - Check that expert_analyzer.py can access the research paper database
+   - Monitor backend console for PDF processing errors
 
 8. **JSON serialization errors (500 Internal Server Error):**
    - This issue has been fixed with custom numpy type handling
@@ -335,6 +389,12 @@ REACT_APP_API_URL=http://your-backend-url:5000
    - Training timeout extended to 15 minutes
    - Use optimized 3-fold cross-validation for faster training
    - Monitor backend console for training progress
+
+10. **Research analysis quality issues:**
+    - System now uses compound-focused analysis instead of literature review format
+    - Analysis integrates research findings as supporting evidence
+    - Structured bullet-point format provides clear, professional insights
+    - If analysis seems incomplete, check GROQ API response limits and token usage
 
 ### Performance Optimization
 
