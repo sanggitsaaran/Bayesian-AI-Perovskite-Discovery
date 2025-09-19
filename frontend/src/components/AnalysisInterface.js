@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import CitationsDisplay from './CitationsDisplay';
 import {
   Paper,
   Typography,
@@ -45,6 +46,8 @@ const AnalysisInterface = ({ systemStatus }) => {
   const [analysisResult, setAnalysisResult] = useState(null);
   const [expertAnalysis, setExpertAnalysis] = useState(null);
   const [gettingExpertAnalysis, setGettingExpertAnalysis] = useState(false);
+  const [enhancedAnalysis, setEnhancedAnalysis] = useState(null);
+  const [gettingEnhancedAnalysis, setGettingEnhancedAnalysis] = useState(false);
   const [error, setError] = useState(null);
 
   const isSystemReady = systemStatus?.is_trained && systemStatus?.is_data_loaded;
@@ -105,6 +108,30 @@ const AnalysisInterface = ({ systemStatus }) => {
       toast.info('Expert analysis not available - continuing with basic analysis');
     } finally {
       setGettingExpertAnalysis(false);
+    }
+  };
+
+  const getEnhancedAnalysisWithCitations = async () => {
+    setGettingEnhancedAnalysis(true);
+    
+    try {
+      const response = await apiService.getExpertAnalysisWithCitations(composition);
+      if (response.success) {
+        setEnhancedAnalysis({
+          ...response,
+          success: true
+        });
+        toast.success('Enhanced analysis with citations completed!');
+        console.log('Enhanced analysis response:', response);
+      } else {
+        console.warn('Enhanced analysis not available:', response.error);
+        toast.error('Enhanced analysis failed: ' + response.error);
+      }
+    } catch (err) {
+      console.error('Enhanced analysis failed:', err);
+      toast.error('Enhanced analysis failed: ' + err.message);
+    } finally {
+      setGettingEnhancedAnalysis(false);
     }
   };
 
@@ -176,6 +203,20 @@ const AnalysisInterface = ({ systemStatus }) => {
                     startIcon={gettingExpertAnalysis ? <CircularProgress size={16} /> : <ScienceIcon />}
                   >
                     {gettingExpertAnalysis ? 'Getting Expert Analysis...' : 'Get Expert Analysis'}
+                  </Button>
+                )}
+                
+                {analysisResult && (
+                  <Button
+                    variant="contained"
+                    fullWidth
+                    onClick={getEnhancedAnalysisWithCitations}
+                    disabled={gettingEnhancedAnalysis}
+                    startIcon={gettingEnhancedAnalysis ? <CircularProgress size={16} /> : <ScienceIcon />}
+                    sx={{ mt: 1 }}
+                    color="secondary"
+                  >
+                    {gettingEnhancedAnalysis ? 'Getting Enhanced Analysis...' : 'Get Analysis with Citations'}
                   </Button>
                 )}
               </Box>
@@ -523,6 +564,76 @@ const AnalysisInterface = ({ systemStatus }) => {
                 ) : (
                   <Alert severity="info">
                     Expert analysis not available. The system is running with basic analysis only.
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Enhanced Analysis with Citations Section */}
+          {(enhancedAnalysis || gettingEnhancedAnalysis) && (
+            <Card sx={{ mt: 2 }}>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>
+                  <ScienceIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                  Enhanced Analysis with Research Citations
+                </Typography>
+                
+                {gettingEnhancedAnalysis ? (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <CircularProgress size={20} />
+                    <Typography>Getting enhanced analysis with citations...</Typography>
+                  </Box>
+                ) : enhancedAnalysis?.success ? (
+                  <Box>
+                    {/* Enhanced Analysis Content */}
+                    <Box sx={{ mb: 2 }}>
+                      <ReactMarkdown
+                        components={{
+                          // Custom styling for markdown elements
+                          h1: ({ children }) => <Typography variant="h4" gutterBottom>{children}</Typography>,
+                          h2: ({ children }) => <Typography variant="h5" gutterBottom sx={{ mt: 2 }}>{children}</Typography>,
+                          h3: ({ children }) => <Typography variant="h6" gutterBottom sx={{ mt: 1.5 }}>{children}</Typography>,
+                          h4: ({ children }) => <Typography variant="subtitle1" gutterBottom sx={{ mt: 1, fontWeight: 'bold' }}>{children}</Typography>,
+                          p: ({ children }) => <Typography variant="body1" paragraph sx={{ lineHeight: 1.6 }}>{children}</Typography>,
+                          strong: ({ children }) => <Box component="span" sx={{ fontWeight: 'bold' }}>{children}</Box>,
+                          em: ({ children }) => <Box component="span" sx={{ fontStyle: 'italic' }}>{children}</Box>,
+                          ul: ({ children }) => <List dense sx={{ pl: 2 }}>{children}</List>,
+                          ol: ({ children }) => <List dense sx={{ pl: 2 }}>{children}</List>,
+                          li: ({ children }) => <ListItem sx={{ py: 0.5, px: 0 }}><ListItemText primary={children} /></ListItem>,
+                          code: ({ children }) => <Box component="code" sx={{ 
+                            bgcolor: 'grey.100', 
+                            px: 0.5, 
+                            py: 0.25, 
+                            borderRadius: 0.5, 
+                            fontFamily: 'monospace',
+                            fontSize: '0.875rem'
+                          }}>{children}</Box>
+                        }}
+                      >
+                        {(() => {
+                          // Safely extract text content for ReactMarkdown
+                          const analysisText = enhancedAnalysis.analysis_text || 
+                                             enhancedAnalysis.expert_analysis || 
+                                             'No analysis text available';
+                          
+                          // Ensure we have a string, not an object
+                          return typeof analysisText === 'string' ? analysisText : JSON.stringify(analysisText);
+                        })()}
+                      </ReactMarkdown>
+                    </Box>
+
+                    {/* Citations Display */}
+                    {enhancedAnalysis?.supporting_citations && (
+                      <CitationsDisplay 
+                        supportingCitations={enhancedAnalysis.supporting_citations}
+                        citationSummary={enhancedAnalysis.citation_summary}
+                      />
+                    )}
+                  </Box>
+                ) : (
+                  <Alert severity="info">
+                    Enhanced analysis with citations not available.
                   </Alert>
                 )}
               </CardContent>

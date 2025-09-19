@@ -164,6 +164,7 @@ def home():
             "POST /api/screen": "Polymorph screening",
             "POST /api/explain": "LIME explanation for predictions",
             "POST /api/expert-analysis": "Expert analysis using LLM",
+            "POST /api/expert-analysis-with-citations": "Enhanced expert analysis with supporting citations",
             "POST /api/train": "Train models",
             "GET /api/elements": "Available elements",
             "GET /api/results/<filename>": "Serve analysis result files",
@@ -438,6 +439,42 @@ def get_expert_analysis():
         logger.error(f"Expert analysis error: {str(e)}")
         return safe_jsonify({
             "error": "Internal error during expert analysis",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }), 500
+
+
+@app.route('/api/expert-analysis-with-citations', methods=['POST'])
+def get_expert_analysis_with_citations():
+    """Get enhanced expert analysis with supporting citations and exact text passages."""
+    try:
+        data = request.get_json()
+        
+        if not data or 'composition' not in data:
+            return safe_jsonify({
+                "error": "Missing required field",
+                "message": "Request must include 'composition' field",
+                "timestamp": datetime.now().isoformat()
+            }), 400
+        
+        composition = data['composition']
+        
+        # Get enhanced expert analysis with citations
+        analysis = prediction_service.get_expert_analysis_with_citations(composition)
+        analysis["timestamp"] = datetime.now().isoformat()
+        
+        return safe_jsonify(analysis)
+        
+    except ValueError as e:
+        return safe_jsonify({
+            "error": "Expert analysis with citations error",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }), 400
+    except Exception as e:
+        logger.error(f"Expert analysis with citations error: {str(e)}")
+        return safe_jsonify({
+            "error": "Internal error during enhanced expert analysis",
             "message": str(e),
             "timestamp": datetime.now().isoformat()
         }), 500

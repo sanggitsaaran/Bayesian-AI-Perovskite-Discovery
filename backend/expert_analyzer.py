@@ -1083,6 +1083,252 @@ Your analysis should demonstrate expert-level understanding of materials science
 
         return evidence
 
+    def get_expert_analysis_with_citations(self, composition, ml_predictions, ml_uncertainties, experimental_data=None):
+        """Enhanced expert analysis that returns both analysis and supporting citations with exact text"""
+        
+        try:
+            if not self.client:
+                basic = self._get_basic_interpretation(composition, ml_predictions, experimental_data)
+                return {'analysis_text': basic, 'supporting_citations': {}, 'citations_available': False}
+            
+            # Get research context
+            a, b, x = self.predictor._parse_composition(composition)
+            similar_compounds = self._find_similar_compounds(composition)
+            property_keys = list((ml_predictions or {}).keys())
+            relevant_papers = self._find_relevant_papers(composition, property_keys)
+            
+            # Build enhanced prompt that asks for specific citations
+            enhanced_prompt = self._build_citation_enhanced_prompt(
+                composition, ml_predictions, ml_uncertainties, experimental_data, 
+                similar_compounds, relevant_papers, a, b, x
+            )
+            
+            print("🤖 Generating enhanced analysis with citation tracking...")
+            
+            # Make API call
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {
+                        "role": "system", 
+                        "content": "You are an expert materials scientist. Provide detailed compound analysis with specific citations and exact quotes from research papers."
+                    },
+                    {"role": "user", "content": enhanced_prompt}
+                ],
+                max_tokens=4000,
+                temperature=0.3
+            )
+            
+            analysis_text = response.choices[0].message.content
+            
+            # Extract supporting citations with exact text
+            supporting_citations = self._extract_citation_details(analysis_text, relevant_papers)
+            
+            return {
+                'analysis_text': analysis_text,
+                'supporting_citations': supporting_citations,
+                'citations_available': True,
+                'total_papers_analyzed': len(relevant_papers)
+            }
+            
+        except Exception as e:
+            print(f"❌ Error in enhanced citation analysis: {str(e)}")
+            basic = self._get_basic_interpretation(composition, ml_predictions, experimental_data)
+            return {'analysis_text': basic, 'supporting_citations': {}, 'citations_available': False}
+
+    def _build_citation_enhanced_prompt(self, composition, ml_predictions, ml_uncertainties, 
+                                      experimental_data, similar_compounds, relevant_papers, a, b, x):
+        """Build prompt that specifically requests citations with exact text"""
+        
+        # Build base context
+        context_section = f"""
+🧪 COMPOUND ANALYSIS REQUEST: {composition}
+
+📊 MACHINE LEARNING PREDICTIONS:
+"""
+        
+        for prop, value in (ml_predictions or {}).items():
+            uncertainty = (ml_uncertainties or {}).get(prop, 0)
+            context_section += f"• {prop}: {value:.3f} ± {uncertainty:.3f}\n"
+        
+        # Add research papers with enhanced citation tracking
+        research_section = ""
+        if relevant_papers:
+            research_section = f"""
+
+📚 RESEARCH DATABASE FOR CITATION (MANDATORY TO USE):
+You have access to {len(relevant_papers)} research papers. You MUST cite specific papers with exact quotes.
+
+"""
+            
+            for i, paper in enumerate(relevant_papers, 1):
+                paper_id = f"Paper_{i}"
+                research_section += f"""
+📄 {paper_id}: "{paper['title']}"
+   Authors: {paper['authors']} ({paper['year']})
+   Journal: {paper['journal']}
+   DOI: {paper['doi']}
+   Key Findings: {paper['key_findings']}
+   Citation ID: {paper_id}
+"""
+                
+                # Add PDF content for exact quoting
+                if paper.get('has_local_pdf') and paper.get('pdf_content'):
+                    pdf_content = paper['pdf_content']
+                    research_section += f"""
+   📄 AVAILABLE SECTIONS FOR EXACT QUOTES:
+"""
+                    
+                    for section_name, section_text in pdf_content.items():
+                        if section_text and len(section_text.strip()) > 50:
+                            preview = section_text[:400] + "..." if len(section_text) > 400 else section_text
+                            research_section += f"""
+   {section_name.upper()}: {preview}
+"""
+        
+        # Enhanced instructions for citation
+        instructions = f"""
+
+🎯 ANALYSIS REQUIREMENTS:
+
+STRUCTURE:
+1. **Chemical Composition and Structure Analysis** 
+2. **Machine Learning Prediction Analysis**
+3. **Comprehensive Property Assessment**
+
+MANDATORY CITATION FORMAT:
+- Use [Citation: Paper_X] after every technical claim
+- Follow with [Quote: "exact text from the paper"]
+- Example: "The band gap shows excellent properties [Citation: Paper_3] [Quote: 'CsPbI3 demonstrates remarkable optical absorption with band gap values ranging 1.6-1.8 eV under various conditions']"
+
+CITATION REQUIREMENTS:
+✅ MUST include 8-12 citations throughout the analysis
+✅ MUST use exact quotes from the research papers provided
+✅ MUST cite specific Paper_X IDs from the database above
+✅ MUST support every major technical claim with citations
+✅ MUST use bullet-point format for clarity
+✅ Focus on {composition} compound properties (not literature review)
+
+Your analysis should focus on the compound properties with research support, not paper summaries.
+"""
+        
+        return context_section + research_section + instructions
+
+    def _extract_citation_details(self, analysis_text: str, relevant_papers: List[Dict]) -> Dict[str, List[Dict]]:
+        """Extract detailed citations with exact text and context"""
+        
+        supporting_citations = {
+            'chemical_composition': [],
+            'ml_predictions': [],
+            'property_assessment': [],
+            'all_citations': []
+        }
+        
+        # Extract citations with quotes
+        citation_quote_pattern = r'\[Citation:\s*([^\]]+)\]\s*\[Quote:\s*["\']([^"\']+)["\']\]'
+        citations_with_quotes = re.findall(citation_quote_pattern, analysis_text, re.IGNORECASE | re.DOTALL)
+        
+        # Extract standalone citations
+        standalone_pattern = r'\[Citation:\s*([^\]]+)\]'
+        standalone_citations = re.findall(standalone_pattern, analysis_text, re.IGNORECASE)
+        
+        # Map paper IDs to actual papers
+        paper_mapping = {}
+        for i, paper in enumerate(relevant_papers, 1):
+            paper_mapping[f"Paper_{i}"] = paper
+            paper_mapping[paper.get('authors', '').split()[0] if paper.get('authors') else ''] = paper
+        
+        # Process citations with quotes
+        for paper_ref, quote_text in citations_with_quotes:
+            paper_ref = paper_ref.strip()
+            quote_text = quote_text.strip()
+            
+            supporting_paper = paper_mapping.get(paper_ref)
+            if not supporting_paper:
+                # Try partial matching
+                for key, paper in paper_mapping.items():
+                    if paper_ref.lower() in key.lower() or key.lower() in paper_ref.lower():
+                        supporting_paper = paper
+                        break
+            
+            if supporting_paper:
+                citation_entry = {
+                    'paper_reference': paper_ref,
+                    'title': supporting_paper.get('title', 'Unknown'),
+                    'authors': supporting_paper.get('authors', 'Unknown'),
+                    'year': supporting_paper.get('year', 'Unknown'),
+                    'journal': supporting_paper.get('journal', 'Unknown'),
+                    'doi': supporting_paper.get('doi', 'Unknown'),
+                    'quoted_text': quote_text,
+                    'context_in_analysis': self._get_citation_context(analysis_text, paper_ref),
+                    'pdf_section': self._identify_pdf_section(quote_text, supporting_paper),
+                    'relevance_to_compound': self._assess_citation_relevance(quote_text, supporting_paper.get('key_findings', ''))
+                }
+                
+                # Categorize by section
+                section = self._categorize_citation_by_context(analysis_text, f"[Citation: {paper_ref}]")
+                supporting_citations[section].append(citation_entry)
+                supporting_citations['all_citations'].append(citation_entry)
+        
+        return supporting_citations
+
+    def _get_citation_context(self, analysis_text: str, paper_ref: str) -> str:
+        """Get the context around a citation in the analysis"""
+        
+        citation_pattern = f"\\[Citation:\\s*{re.escape(paper_ref)}\\]"
+        match = re.search(citation_pattern, analysis_text, re.IGNORECASE)
+        
+        if match:
+            start_pos = max(0, match.start() - 150)
+            end_pos = min(len(analysis_text), match.end() + 150)
+            context = analysis_text[start_pos:end_pos].strip()
+            return re.sub(r'\s+', ' ', context)
+        
+        return ""
+
+    def _identify_pdf_section(self, quote_text: str, paper: Dict) -> str:
+        """Identify which PDF section a quote comes from"""
+        
+        pdf_content = paper.get('pdf_content', {})
+        for section_name, section_text in pdf_content.items():
+            if quote_text.lower() in section_text.lower():
+                return section_name.title()
+        
+        return "Unknown Section"
+
+    def _assess_citation_relevance(self, quote_text: str, key_findings: str) -> str:
+        """Assess how the citation relates to the compound analysis"""
+        
+        # Simple relevance assessment based on overlapping keywords
+        quote_words = set(quote_text.lower().split())
+        findings_words = set(key_findings.lower().split())
+        
+        common_words = quote_words.intersection(findings_words)
+        if len(common_words) > 3:
+            return "High relevance - directly supports key findings"
+        elif len(common_words) > 1:
+            return "Moderate relevance - supports analysis"
+        else:
+            return "Supporting evidence"
+
+    def _categorize_citation_by_context(self, analysis_text: str, citation_ref: str) -> str:
+        """Determine which analysis section the citation belongs to"""
+        
+        citation_pos = analysis_text.find(citation_ref)
+        if citation_pos == -1:
+            return 'property_assessment'
+        
+        # Look at text before citation to determine section
+        text_before = analysis_text[:citation_pos].lower()
+        
+        # Check for section headers
+        if 'chemical composition' in text_before[-1000:] or 'structure analysis' in text_before[-1000:]:
+            return 'chemical_composition'
+        elif 'machine learning' in text_before[-1000:] or 'prediction analysis' in text_before[-1000:]:
+            return 'ml_predictions'
+        else:
+            return 'property_assessment'
+
     def get_expert_analysis(self, composition, ml_predictions, ml_uncertainties, experimental_data=None, max_retries=3):
         """Get expert analysis from LLM or provide basic interpretation"""
         
@@ -1751,6 +1997,68 @@ Standard perovskite synthesis methods like solid-state reaction or sol-gel proce
                 results.append(result)
 
         return results
+
+    def get_expert_analysis_with_citations_api(self, composition) -> Dict[str, Any]:
+        """
+        Enhanced API method that returns analysis with supporting citations and exact text
+        """
+        try:
+            # Get ML predictions with context
+            ml_pred, ml_unc, experimental, data_source = self.get_ml_predictions_with_context(composition)
+
+            if not ml_pred:
+                return {
+                    'success': False,
+                    'error': f'Could not get predictions for {composition}',
+                    'composition': composition
+                }
+
+            # Get enhanced expert analysis with citations
+            expert_result = self.get_expert_analysis_with_citations(composition, ml_pred, ml_unc, experimental)
+
+            return {
+                'success': True,
+                'composition': composition,
+                'predictions': ml_pred,
+                'uncertainties': ml_unc or {},
+                'experimental_data': experimental,
+                'data_source': data_source,
+                'expert_analysis': expert_result.get('analysis_text', ''),
+                'analysis_text': expert_result.get('analysis_text', ''),
+                'supporting_citations': expert_result.get('supporting_citations', {}),
+                'citations_available': expert_result.get('citations_available', False),
+                'total_papers_analyzed': expert_result.get('total_papers_analyzed', 0),
+                'dataset_position': self._assess_property_position(ml_pred),
+                'similar_compounds': self._find_similar_compounds(composition),
+                'citation_summary': self._generate_citation_summary(expert_result.get('supporting_citations', {}))
+            }
+
+        except Exception as e:
+            return {
+                'success': False,
+                'error': f'Expert analysis failed: {str(e)}',
+                'composition': composition
+            }
+
+    def _generate_citation_summary(self, supporting_citations: Dict) -> Dict[str, Any]:
+        """Generate a summary of citations for frontend display"""
+        
+        total_citations = len(supporting_citations.get('all_citations', []))
+        sections_with_citations = []
+        
+        for section, citations in supporting_citations.items():
+            if section != 'all_citations' and citations:
+                sections_with_citations.append({
+                    'section': section.replace('_', ' ').title(),
+                    'citation_count': len(citations),
+                    'papers': [f"{cite['authors']} ({cite['year']})" for cite in citations]
+                })
+        
+        return {
+            'total_citations': total_citations,
+            'sections_with_citations': sections_with_citations,
+            'papers_cited': list(set([cite['authors'] for cite in supporting_citations.get('all_citations', [])]))
+        }
 
     def get_expert_analysis_api(self, composition) -> Dict[str, Any]:
         """

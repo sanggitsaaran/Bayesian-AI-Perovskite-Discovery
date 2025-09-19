@@ -148,6 +148,7 @@ backend/Reference/
 backend/demo_complete_pdf_system.py
 backend/demo_enhanced_analysis.py
 
+
 # Testing and validation files
 tests/
 test_*.py
@@ -173,3 +174,7 @@ test_output/
 expert_analysis_output/
 research_validation/
 compound_analysis/
+
+# Project documentation files (local, generated or sensitive)
+FILE_ORGANIZATION.md
+SYSTEM_OVERVIEW.md

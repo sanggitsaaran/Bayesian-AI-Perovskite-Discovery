@@ -1015,3 +1015,39 @@ class PerovskitePredictionService:
                 'error': error_msg,
                 'composition': composition
             }
+
+    def get_expert_analysis_with_citations(self, composition):
+        """Get enhanced expert analysis with supporting citations and exact text passages."""
+        print(f"🔍 Getting enhanced expert analysis with citations for: {composition}")
+        
+        # Try to initialize expert analyzer if not already done
+        if not self.expert_analyzer and self.is_trained and self.is_data_loaded:
+            print("🔧 Expert analyzer not initialized, attempting to initialize now...")
+            self._initialize_expert_analyzer()
+        
+        if not self.expert_analyzer:
+            error_msg = 'Expert analyzer not available. Please ensure GROQ_API_KEY is set.'
+            print(f"❌ {error_msg}")
+            return {
+                'success': False,
+                'error': error_msg,
+                'composition': composition
+            }
+        
+        try:
+            print("✅ Expert analyzer available, getting enhanced analysis with citations...")
+            result = self.expert_analyzer.get_expert_analysis_with_citations_api(composition)
+            print(f"✅ Enhanced expert analysis completed: {result.get('success', False)}")
+            print(f"📚 Citations available: {result.get('citations_available', False)}")
+            print(f"📄 Papers analyzed: {result.get('total_papers_analyzed', 0)}")
+            return result
+        except Exception as e:
+            error_msg = f'Error getting enhanced expert analysis: {str(e)}'
+            print(f"❌ {error_msg}")
+            import traceback
+            traceback.print_exc()
+            return {
+                'success': False,
+                'error': error_msg,
+                'composition': composition
+            }

@@ -137,6 +137,14 @@ export const apiService = {
     return response.data;
   },
 
+  // Enhanced expert analysis with citations
+  async getExpertAnalysisWithCitations(composition) {
+    const response = await api.post('/api/expert-analysis-with-citations', {
+      composition: composition
+    });
+    return response.data;
+  },
+
   // Data endpoints
   async getAvailableElements() {
     const response = await api.get('/api/elements');
