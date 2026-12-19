@@ -178,3 +178,7 @@ compound_analysis/
 # Project documentation files (local, generated or sensitive)
 FILE_ORGANIZATION.md
 SYSTEM_OVERVIEW.md
+
+# Local overrides
+.env.development
+!.env.development.example

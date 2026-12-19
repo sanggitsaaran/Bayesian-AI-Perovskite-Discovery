@@ -101,6 +101,8 @@ NEW/
 
 ## 🛠️ Installation & Setup
 
+For local development, copy `.env.development.example` to `.env.development` and adjust the paths and API URL for your machine. The template uses shell exports. In Bash, run `source .env.development` from the repository root in each terminal that needs the settings.
+
 ### 📋 **Prerequisites**
 
 - ![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=flat&logo=python&logoColor=white) Python 3.8 or higher
